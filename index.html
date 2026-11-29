@@ -333,27 +333,35 @@ TRAINING MODULE
 
     <!-- Form Tambah Jadwal Training (DI DALAM #trainingModule) -->
     <section class="box" style="margin-bottom: 20px;">
-        <h3 style="margin-top: 0;">+ Tambah Jadwal Training</h3>
-        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-            <input type="text" id="inputSuperior" placeholder="Nama Superior">
-            <input type="text" id="inputNama" placeholder="Nama Peserta">
-            <input type="text" id="inputStore" placeholder="Store (cth: JW4007)">
-            <input type="text" id="inputJudul" placeholder="Judul Training">
-            <input type="date" id="inputTanggal">
-            <input type="text" id="inputPukul" placeholder="Pukul (cth: 09:00 - 11:00)">
-            <input type="text" id="inputLinkTraining" placeholder="Link Training (Zoom / GMeet)">
-            <button type="button" onclick="tambahJadwalTraining()">Simpan Jadwal</button>
+        <button
+            type="button"
+            id="btnToggleFormTraining"
+            onclick="toggleFormTraining()"
+            style="background: none; border: none; padding: 0; font-size: 18px; font-weight: bold; cursor: pointer; display: flex; align-items: center; gap: 6px;">
+            + Tambah Jadwal Training
+        </button>
+
+        <div id="formTambahTrainingBox" style="display: none; margin-top: 14px;">
+            <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                <input type="text" id="inputSuperior" placeholder="Nama Superior">
+                <input type="text" id="inputNama" placeholder="Nama Peserta">
+                <input type="text" id="inputStore" placeholder="Store (cth: JW4007)">
+                <input type="text" id="inputJudul" placeholder="Judul Training">
+                <input type="date" id="inputTanggal">
+                <input type="text" id="inputPukul" placeholder="Pukul (cth: 09:00 - 11:00)">
+                <input type="text" id="inputLinkTraining" placeholder="Link Training (Zoom / GMeet)">
+                <button type="button" onclick="tambahJadwalTraining()">Simpan Jadwal</button>
+            </div>
         </div>
     </section>
 
-    <!-- Filter, Pencarian & Copy Report WA -->
+  <!-- Filter, Pencarian & Copy Report WA -->
     <section class="box" style="margin-bottom: 15px;">
         <div class="filterBox" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
             <select id="filterSuperiorTraining" onchange="filterTraining()">
                 <option value="all">Semua Superior</option>
             </select>
             <input type="text" id="searchTraining" placeholder="Cari Nama / Store / Judul..." onkeyup="filterTraining()">
-            </button>
         </div>
     </section>
 
