@@ -316,7 +316,13 @@ DASHBOARD
         <h2>Daftar Training</h2>
         <p class="storeInfo"></p>
     </div>
-
+<div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
+    <span>👤 Superior: ${superior} (${pesertaList.length} Peserta)</span>
+    <button type="button" onclick="copyReportBySingleSuperior('${encodedSup}')" style="background:#111; color:#FFD400; border:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px;">
+        📋 Copy Superior Ini
+    </button>
+</div>
+    
     <!-- Filter & Pencarian -->
     <div class="filterBox" style="margin-bottom: 15px;">
         <select id="filterSuperiorTraining" onchange="filterTraining()">
