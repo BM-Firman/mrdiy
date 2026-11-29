@@ -696,31 +696,42 @@ function populateSuperiorDropdown(data) {
 }
 
 // 2. Filter & Search Data Training
-function filterTraining() {
-    const superiorFilter = document.getElementById("filterSuperiorTraining").value;
-    const keyword = document.getElementById("searchTraining").value.toLowerCase();
+function getFilteredTrainingData() {
+    const superiorEl = document.getElementById("filterSuperiorTraining");
+    const searchEl = document.getElementById("searchTraining");
 
-    let filtered = [...trainingGlobal];
+    const superiorFilter = superiorEl ? superiorEl.value : "all";
+    const keyword = searchEl ? searchEl.value.toLowerCase().trim() : "";
 
-    if (superiorFilter !== "all") {
-        filtered = filtered.filter(row => (row.superior || row.atasan) === superiorFilter);
-    }
+    let filtered = [...(trainingGlobal || [])];
 
-    if (keyword) {
-        filtered = filtered.filter(row =>
-            (row.nama || "").toLowerCase().includes(keyword) ||
-            (row.store || "").toLowerCase().includes(keyword) ||
-            (row.judul || "").toLowerCase().includes(keyword) ||
-            (row.superior || row.atasan || "").toLowerCase().includes(keyword)
+    if (superiorFilter && superiorFilter !== "all") {
+        filtered = filtered.filter(
+            row => (row.superior || row.atasan || "") === superiorFilter
         );
     }
 
-    tampilkanTrainingResult(filtered);
+    if (keyword) {
+        filtered = filtered.filter(
+            row =>
+                (row.nama || "").toLowerCase().includes(keyword) ||
+                (row.store || "").toLowerCase().includes(keyword) ||
+                (row.judul || "").toLowerCase().includes(keyword) ||
+                (row.superior || row.atasan || "").toLowerCase().includes(keyword)
+        );
+    }
+
+    return filtered;
 }
 
+function filterTraining() {
+    const filtered = getFilteredTrainingData();
+    tampilkanTrainingResult(filtered);
+}
 // 3. Render Tabel Dikelompokkan Berdasarkan Superior
 function tampilkanTrainingResult(data) {
-    const container = document.getElementById("trainingResult");
+   const encodedSup = encodeURIComponent(superior); 
+   const container = document.getElementById("trainingResult");
     if (!container) return;
 
     if (data.length === 0) {
@@ -899,6 +910,59 @@ async function konfirmasiHadir(trainingId, namaPeserta) {
         console.error("UPDATE TRAINING ERROR:", err);
         showPopup("Gagal koneksi ke server", "❌");
     });
+}
+function copyReportBySingleSuperior(encodedSuperior) {
+    const targetSuperior = decodeURIComponent(encodedSuperior);
+    const data = (trainingGlobal || []).filter(
+        row => (row.superior || row.atasan || "Tanpa Superior") === targetSuperior
+    );
+
+    if (data.length === 0) {
+        showPopup("Tidak ada data untuk superior ini", "⚠");
+        return;
+    }
+
+    const totalPeserta = data.length;
+    const totalHadir = data.filter(x => x.status === "Hadir").length;
+    const totalBelumHadir = totalPeserta - totalHadir;
+
+    const now = new Date();
+    const tanggalCetak = now.toLocaleDateString("id-ID", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+    });
+
+    let lines = [];
+    lines.push("*LAPORAN ATTENDANCE TRAINING*");
+    lines.push(`Tanggal Cetak: ${tanggalCetak}`);
+    lines.push(`Superior: *${targetSuperior}*`);
+    lines.push(`Ringkasan: *${totalHadir}* Hadir | *${totalBelumHadir}* Belum Hadir (Total: ${totalPeserta})`);
+    lines.push("----------------------------------------");
+
+    data.forEach((item, idx) => {
+        const isHadir = item.status === "Hadir";
+        const badgeStatus = isHadir ? "✅ Hadir" : "⏳ Belum Hadir";
+        const tgl = item.tanggal ? ` | Tgl: ${item.tanggal}` : "";
+        const pukul = item.pukul ? ` (${item.pukul})` : "";
+        const link = item.linkTraining ? `\n   Link: ${item.linkTraining}` : "";
+
+        lines.push(
+            `${idx + 1}. *${item.nama}* - ${item.store}\n` +
+            `   Judul: ${item.judul}${tgl}${pukul}\n` +
+            `   Status: ${badgeStatus}${link}`
+        );
+    });
+
+    const reportText = lines.join("\n");
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(reportText)
+            .then(() => showPopup(`Report ${targetSuperior} berhasil di-copy`, "📋"))
+            .catch(() => fallbackCopyText(reportText));
+    } else {
+        fallbackCopyText(reportText);
+    }
 }
 
 /* =====================================================
