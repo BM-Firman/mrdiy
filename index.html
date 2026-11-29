@@ -328,6 +328,18 @@ DASHBOARD
     <!-- Container Daftar Training (Dikelompokkan per Atasan) -->
     <div id="trainingResult"></div>
 </div>
+    <!-- Form Tambah Jadwal Training -->
+<div class="formBox" style="margin-bottom: 20px; padding: 15px; background: rgba(255,255,255,0.9); border-radius: 8px;">
+    <h3 style="margin-top: 0;">+ Tambah Jadwal Training</h3>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+        <input type="text" id="inputAtasan" placeholder="Nama Atasan">
+        <input type="text" id="inputNama" placeholder="Nama Peserta">
+        <input type="text" id="inputStore" placeholder="Store (cth: JW4007)">
+        <input type="text" id="inputJudul" placeholder="Judul Training">
+        <input type="text" id="inputPukul" placeholder="Pukul (cth: 09:00 - 11:00)">
+        <button onclick="tambahJadwalTraining()">Simpan Jadwal</button>
+    </div>
+</div>
     
 <!-- ======================================================
 STOCK MODULE
