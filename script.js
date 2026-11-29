@@ -831,6 +831,58 @@ async function konfirmasiHadir(trainingId, namaPeserta) {
         showPopup("Gagal koneksi ke server", "❌");
     });
 }
+function tambahJadwalTraining() {
+    const atasan = document.getElementById("inputAtasan").value.trim();
+    const nama = document.getElementById("inputNama").value.trim();
+    const store = document.getElementById("inputStore").value.trim();
+    const judul = document.getElementById("inputJudul").value.trim();
+    const pukul = document.getElementById("inputPukul").value.trim();
+
+    if (!atasan || !nama || !store || !judul || !pukul) {
+        showPopup("Semua kolom jadwal training wajib diisi", "⚠");
+        return;
+    }
+
+    const newId = "TR-" + Date.now();
+
+    showLoading("Menyimpan jadwal training...");
+
+    fetch(GAS_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify({
+            action: "addTrainingSchedule",
+            id: newId,
+            atasan: atasan,
+            nama: nama,
+            store: store,
+            judul: judul,
+            pukul: pukul,
+            status: "Belum Hadir"
+        })
+    })
+    .then(res => res.json())
+    .then(result => {
+        hideLoading();
+        if (result.success) {
+            document.getElementById("inputNama").value = "";
+            document.getElementById("inputJudul").value = "";
+            document.getElementById("inputPukul").value = "";
+
+            showPopup("Jadwal training berhasil ditambahkan", "✔");
+            loadTrainingData();
+        } else {
+            showPopup(result.message || "Gagal menambah jadwal", "❌");
+        }
+    })
+    .catch(err => {
+        hideLoading();
+        console.error("ADD TRAINING ERROR:", err);
+        showPopup("Gagal koneksi ke server", "❌");
+    });
+}
 /* =====================================================
    STOCK BALANCE MODULE
 ===================================================== */
