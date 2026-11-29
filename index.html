@@ -169,8 +169,6 @@ DASHBOARD
 
         </div>
 
-
-
         <div
             class="menuCard"
             onclick="openModule('itemize')">
@@ -194,8 +192,11 @@ DASHBOARD
             </p>
 
         </div>
-
-
+        
+        <div class="menuCard" onclick="openModule('training')">
+            <h3>Daftar Training</h3>
+            <p>Absensi & Jadwal Training Karyawan</p>
+        </div>
 
         <div
             class="menuCard"
@@ -306,7 +307,26 @@ DASHBOARD
 </div>
 
 
+<!-- Modul Training -->
+<div id="trainingModule" class="modulePage" style="display:none;">
+    <div class="headerModule">
+        <button onclick="backDashboard()">⬅ Kembali</button>
+        <h2>Daftar Training</h2>
+        <p class="storeInfo"></p>
+    </div>
 
+    <!-- Filter & Pencarian -->
+    <div class="filterBox" style="margin-bottom: 15px;">
+        <select id="filterAtasanTraining" onchange="filterTraining()">
+            <option value="all">Semua Atasan</option>
+        </select>
+        <input type="text" id="searchTraining" placeholder="Cari Nama / Store / Judul..." onkeyup="filterTraining()">
+    </div>
+
+    <!-- Container Daftar Training (Dikelompokkan per Atasan) -->
+    <div id="trainingResult"></div>
+</div>
+    
 <!-- ======================================================
 STOCK MODULE
 ====================================================== -->
