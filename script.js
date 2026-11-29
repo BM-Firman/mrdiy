@@ -672,7 +672,7 @@ function loadTrainingData() {
             }
 
             trainingGlobal = result.data || [];
-            populateAtasanDropdown(trainingGlobal);
+            populateSuperiorDropdown(trainingGlobal);
             tampilkanTrainingResult(trainingGlobal);
         })
         .catch(err => {
@@ -682,42 +682,43 @@ function loadTrainingData() {
         });
 }
 
-// 2. Isi Dropdown Filter Atasan secara dinamis
-function populateAtasanDropdown(data) {
-    const select = document.getElementById("filterAtasanTraining");
+// 1. Isi Dropdown Filter Superior
+function populateSuperiorDropdown(data) {
+    const select = document.getElementById("filterSuperiorTraining");
     if (!select) return;
 
-    const atasanList = [...new Set(data.map(item => item.atasan).filter(Boolean))];
-    
-    select.innerHTML = `<option value="all">Semua Atasan</option>`;
-    atasanList.forEach(atasan => {
-        select.innerHTML += `<option value="${atasan}">${atasan}</option>`;
+    const superiorList = [...new Set(data.map(item => item.superior || item.atasan).filter(Boolean))];
+
+    select.innerHTML = `<option value="all">Semua Superior</option>`;
+    superiorList.forEach(superior => {
+        select.innerHTML += `<option value="${superior}">${superior}</option>`;
     });
 }
 
-// 3. Filter & Search Data Training
+// 2. Filter & Search Data Training
 function filterTraining() {
-    const atasanFilter = document.getElementById("filterAtasanTraining").value;
+    const superiorFilter = document.getElementById("filterSuperiorTraining").value;
     const keyword = document.getElementById("searchTraining").value.toLowerCase();
 
     let filtered = [...trainingGlobal];
 
-    if (atasanFilter !== "all") {
-        filtered = filtered.filter(row => row.atasan === atasanFilter);
+    if (superiorFilter !== "all") {
+        filtered = filtered.filter(row => (row.superior || row.atasan) === superiorFilter);
     }
 
     if (keyword) {
         filtered = filtered.filter(row =>
             (row.nama || "").toLowerCase().includes(keyword) ||
             (row.store || "").toLowerCase().includes(keyword) ||
-            (row.judul || "").toLowerCase().includes(keyword)
+            (row.judul || "").toLowerCase().includes(keyword) ||
+            (row.superior || row.atasan || "").toLowerCase().includes(keyword)
         );
     }
 
     tampilkanTrainingResult(filtered);
 }
 
-// 4. Render Tabel Dikelompokkan Berdasarkan Atasan
+// 3. Render Tabel Dikelompokkan Berdasarkan Superior
 function tampilkanTrainingResult(data) {
     const container = document.getElementById("trainingResult");
     if (!container) return;
@@ -727,26 +728,24 @@ function tampilkanTrainingResult(data) {
         return;
     }
 
-    // Kelompokkan data berdasarkan nama atasan
-    const groupedByAtasan = data.reduce((acc, row) => {
-        const namaAtasan = row.atasan || "Tanpa Atasan";
-        if (!acc[namaAtasan]) {
-            acc[namaAtasan] = [];
+    const groupedBySuperior = data.reduce((acc, row) => {
+        const namaSuperior = row.superior || row.atasan || "Tanpa Superior";
+        if (!acc[namaSuperior]) {
+            acc[namaSuperior] = [];
         }
-        acc[namaAtasan].push(row);
+        acc[namaSuperior].push(row);
         return acc;
     }, {});
 
     let html = "";
 
-    // Loop setiap kelompok atasan
-    Object.keys(groupedByAtasan).forEach(atasan => {
-        const pesertaList = groupedByAtasan[atasan];
+    Object.keys(groupedBySuperior).forEach(superior => {
+        const pesertaList = groupedBySuperior[superior];
 
         html += `
-        <div class="atasan-group" style="margin-bottom: 25px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
+        <div class="superior-group" style="margin-bottom: 25px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
             <div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold;">
-                👤 Atasan: ${atasan} (${pesertaList.length} Peserta)
+                👤 Superior: ${superior} (${pesertaList.length} Peserta)
             </div>
             <div style="overflow-x: auto;">
                 <table style="width: 100%; border-collapse: collapse;">
@@ -764,8 +763,7 @@ function tampilkanTrainingResult(data) {
 
         pesertaList.forEach(row => {
             const isHadir = row.status === "Hadir";
-            
-            // Tampilan tombol berdasarkan status kehadiran
+
             const tombolStatus = isHadir
                 ? `<button disabled style="background:#16803c; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:default;">✔ Hadir</button>`
                 : `<button onclick="konfirmasiHadir('${row.id}', '${row.nama}')" style="background:#e65100; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Konfirmasi Hadir</button>`;
@@ -790,6 +788,60 @@ function tampilkanTrainingResult(data) {
     });
 
     container.innerHTML = html;
+}
+
+// 4. Tambah Jadwal Training
+function tambahJadwalTraining() {
+    const superior = document.getElementById("inputSuperior").value.trim();
+    const nama = document.getElementById("inputNama").value.trim();
+    const store = document.getElementById("inputStore").value.trim();
+    const judul = document.getElementById("inputJudul").value.trim();
+    const pukul = document.getElementById("inputPukul").value.trim();
+
+    if (!superior || !nama || !store || !judul || !pukul) {
+        showPopup("Semua kolom jadwal training wajib diisi", "⚠");
+        return;
+    }
+
+    const newId = "TR-" + Date.now();
+
+    showLoading("Menyimpan jadwal training...");
+
+    fetch(GAS_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify({
+            action: "addTrainingSchedule",
+            id: newId,
+            superior: superior,
+            nama: nama,
+            store: store,
+            judul: judul,
+            pukul: pukul,
+            status: "Belum Hadir"
+        })
+    })
+    .then(res => res.json())
+    .then(result => {
+        hideLoading();
+        if (result.success) {
+            document.getElementById("inputNama").value = "";
+            document.getElementById("inputJudul").value = "";
+            document.getElementById("inputPukul").value = "";
+
+            showPopup("Jadwal training berhasil ditambahkan", "✔");
+            loadTrainingData();
+        } else {
+            showPopup(result.message || "Gagal menambah jadwal", "❌");
+        }
+    })
+    .catch(err => {
+        hideLoading();
+        console.error("ADD TRAINING ERROR:", err);
+        showPopup("Gagal koneksi ke server", "❌");
+    });
 }
 
 // 5. Update Status Kehadiran ke Google Sheet
@@ -831,58 +883,7 @@ async function konfirmasiHadir(trainingId, namaPeserta) {
         showPopup("Gagal koneksi ke server", "❌");
     });
 }
-function tambahJadwalTraining() {
-    const atasan = document.getElementById("inputAtasan").value.trim();
-    const nama = document.getElementById("inputNama").value.trim();
-    const store = document.getElementById("inputStore").value.trim();
-    const judul = document.getElementById("inputJudul").value.trim();
-    const pukul = document.getElementById("inputPukul").value.trim();
 
-    if (!atasan || !nama || !store || !judul || !pukul) {
-        showPopup("Semua kolom jadwal training wajib diisi", "⚠");
-        return;
-    }
-
-    const newId = "TR-" + Date.now();
-
-    showLoading("Menyimpan jadwal training...");
-
-    fetch(GAS_URL, {
-        method: "POST",
-        headers: {
-            "Content-Type": "text/plain;charset=utf-8"
-        },
-        body: JSON.stringify({
-            action: "addTrainingSchedule",
-            id: newId,
-            atasan: atasan,
-            nama: nama,
-            store: store,
-            judul: judul,
-            pukul: pukul,
-            status: "Belum Hadir"
-        })
-    })
-    .then(res => res.json())
-    .then(result => {
-        hideLoading();
-        if (result.success) {
-            document.getElementById("inputNama").value = "";
-            document.getElementById("inputJudul").value = "";
-            document.getElementById("inputPukul").value = "";
-
-            showPopup("Jadwal training berhasil ditambahkan", "✔");
-            loadTrainingData();
-        } else {
-            showPopup(result.message || "Gagal menambah jadwal", "❌");
-        }
-    })
-    .catch(err => {
-        hideLoading();
-        console.error("ADD TRAINING ERROR:", err);
-        showPopup("Gagal koneksi ke server", "❌");
-    });
-}
 /* =====================================================
    STOCK BALANCE MODULE
 ===================================================== */
