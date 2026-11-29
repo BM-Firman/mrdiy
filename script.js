@@ -849,9 +849,7 @@ function tambahJadwalTraining() {
     const tanggal = document.getElementById("inputTanggal").value.trim();
     const pukul = document.getElementById("inputPukul").value.trim();
     const linkTraining = document.getElementById("inputLinkTraining").value.trim();
-   // Tutup kembali form tambah jadwal training
-    closeFormTraining();
-}
+
     if (!superior || !nama || !store || !judul || !tanggal || !pukul || !linkTraining) {
         showPopup("Semua kolom jadwal training wajib diisi", "⚠");
         return;
@@ -867,38 +865,42 @@ function tambahJadwalTraining() {
             "Content-Type": "text/plain;charset=utf-8"
         },
         body: JSON.stringify({
-            action: "addTrainingSchedule",
+            action: "addTraining", // sesuaikan jika action di GAS berbeda
             id: newId,
-            superior: superior,
-            nama: nama,
-            store: store,
-            judul: judul,
-            tanggal: tanggal,
-            pukul: pukul,
-            linkTraining: linkTraining,
-            status: "Belum Hadir"
+            superior,
+            nama,
+            store,
+            judul,
+            tanggal,
+            pukul,
+            linkTraining
         })
     })
     .then(res => res.json())
-    .then(result => {
+    .then(data => {
         hideLoading();
-        if (result.success) {
+        if (data.status === "success" || data.success) {
+            document.getElementById("inputSuperior").value = "";
             document.getElementById("inputNama").value = "";
+            document.getElementById("inputStore").value = "";
             document.getElementById("inputJudul").value = "";
             document.getElementById("inputTanggal").value = "";
             document.getElementById("inputPukul").value = "";
             document.getElementById("inputLinkTraining").value = "";
 
-            showPopup("Jadwal training berhasil ditambahkan", "✔");
-            loadTrainingData();
+            closeFormTraining();
+            showPopup("Jadwal training berhasil disimpan", "✔");
+            if (typeof loadTraining === "function") {
+                loadTraining();
+            }
         } else {
-            showPopup(result.message || "Gagal menambah jadwal", "❌");
+            showPopup(data.message || "Gagal menyimpan jadwal training", "⚠");
         }
     })
     .catch(err => {
         hideLoading();
-        console.error("ADD TRAINING ERROR:", err);
-        showPopup("Gagal koneksi ke server", "❌");
+        console.error(err);
+        showPopup("Terjadi kesalahan saat menyimpan data", "⚠");
     });
 }
 
