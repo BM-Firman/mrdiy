@@ -653,6 +653,31 @@ function backDashboard(){
 
 let trainingGlobal = [];
 
+function toggleFormTraining() {
+    const formBox = document.getElementById("formTambahTrainingBox");
+    const btnToggle = document.getElementById("btnToggleFormTraining");
+    if (!formBox) return;
+
+    const isHidden = formBox.style.display === "none" || formBox.style.display === "";
+    formBox.style.display = isHidden ? "block" : "none";
+
+    if (btnToggle) {
+        btnToggle.textContent = isHidden
+            ? "− Sembunyikan Form Training"
+            : "+ Tambah Jadwal Training";
+    }
+}
+
+function closeFormTraining() {
+    const formBox = document.getElementById("formTambahTrainingBox");
+    const btnToggle = document.getElementById("btnToggleFormTraining");
+    if (formBox) {
+        formBox.style.display = "none";
+    }
+    if (btnToggle) {
+        btnToggle.textContent = "+ Tambah Jadwal Training";
+    }
+}
 // 1. Load Data Training dari Google Sheet
 function loadTrainingData() {
     const storeCode = localStorage.getItem("storeCode");
@@ -824,7 +849,9 @@ function tambahJadwalTraining() {
     const tanggal = document.getElementById("inputTanggal").value.trim();
     const pukul = document.getElementById("inputPukul").value.trim();
     const linkTraining = document.getElementById("inputLinkTraining").value.trim();
-
+   // Tutup kembali form tambah jadwal training
+    closeFormTraining();
+}
     if (!superior || !nama || !store || !judul || !tanggal || !pukul || !linkTraining) {
         showPopup("Semua kolom jadwal training wajib diisi", "⚠");
         return;
