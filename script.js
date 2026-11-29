@@ -730,17 +730,16 @@ function filterTraining() {
 }
 // 3. Render Tabel Dikelompokkan Berdasarkan Superior
 function tampilkanTrainingResult(data) {
-   const encodedSup = encodeURIComponent(superior); 
-   const container = document.getElementById("trainingResult");
+    const container = document.getElementById("trainingResult");
     if (!container) return;
 
-    if (data.length === 0) {
+    if (!Array.isArray(data) || data.length === 0) {
         container.innerHTML = `<p style="text-align:center; padding:20px;">Tidak ada jadwal training ditemukan.</p>`;
         return;
     }
 
     const groupedBySuperior = data.reduce((acc, row) => {
-        const namaSuperior = row.superior || row.atasan || "Tanpa Superior";
+        const namaSuperior = String(row.superior || row.atasan || "Tanpa Superior").trim() || "Tanpa Superior";
         if (!acc[namaSuperior]) {
             acc[namaSuperior] = [];
         }
@@ -752,11 +751,15 @@ function tampilkanTrainingResult(data) {
 
     Object.keys(groupedBySuperior).forEach(superior => {
         const pesertaList = groupedBySuperior[superior];
+        const encodedSup = encodeURIComponent(superior);
 
         html += `
         <div class="superior-group" style="margin-bottom: 25px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
-            <div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold;">
-                👤 Superior: ${superior} (${pesertaList.length} Peserta)
+            <div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
+                <span>👤 Superior: ${superior} (${pesertaList.length} Peserta)</span>
+                <button type="button" onclick="copyReportBySingleSuperior('${encodedSup}')" style="background:#111; color:#FFD400; border:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px;">
+                    📋 Copy Superior Ini
+                </button>
             </div>
             <div style="overflow-x: auto;">
                 <table style="width: 100%; border-collapse: collapse;">
@@ -787,7 +790,7 @@ function tampilkanTrainingResult(data) {
 
             const tombolStatus = isHadir
                 ? `<button disabled style="background:#16803c; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:default;">✔ Hadir</button>`
-                : `<button onclick="konfirmasiHadir('${row.id}', '${row.nama}')" style="background:#e65100; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Konfirmasi Hadir</button>`;
+                : `<button type="button" onclick="konfirmasiHadir('${row.id}', '${row.nama}')" style="background:#e65100; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Konfirmasi Hadir</button>`;
 
             html += `
                 <tr class="${isHadir ? 'sama' : ''}">
