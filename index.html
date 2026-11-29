@@ -309,44 +309,58 @@ DASHBOARD
 </div>
 
 
-<!-- Modul Training -->
-<div id="trainingModule" class="modulePage" style="display:none;">
-    <div class="headerModule">
-        <button onclick="backDashboard()">⬅ Kembali</button>
-        <h2>Daftar Training</h2>
-        <p class="storeInfo"></p>
-    </div>
-<div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
-    <span>👤 Superior: ${superior} (${pesertaList.length} Peserta)</span>
-    <button type="button" onclick="copyReportBySingleSuperior('${encodedSup}')" style="background:#111; color:#FFD400; border:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px;">
-        📋 Copy Superior Ini
-    </button>
-</div>
-    
-    <!-- Filter & Pencarian -->
-    <div class="filterBox" style="margin-bottom: 15px;">
-        <select id="filterSuperiorTraining" onchange="filterTraining()">
-    <option value="all">Semua Superior</option> 
-        </select>
-        <input type="text" id="searchTraining" placeholder="Cari Nama / Store / Judul..." onkeyup="filterTraining()">
-    </div>
+<!-- ======================================================
+TRAINING MODULE
+====================================================== -->
+<div id="trainingModule" class="container modulePage" style="display:none;">
+    <header class="header">
+        <div class="userInfo">
+            👤 <span class="storeInfo"></span>
+        </div>
 
-    <!-- Container Daftar Training (Dikelompokkan per Atasan) -->
+        <div class="headerLeft">
+            <img src="logo mrdiy.png" class="logo" alt="MR DIY">
+            <div class="headerText">
+                <h1>Daftar Training</h1>
+                <p>Absensi & Jadwal Training Karyawan</p>
+            </div>
+        </div>
+
+        <button type="button" onclick="backDashboard()">
+            ⬅ Dashboard
+        </button>
+    </header>
+
+    <!-- Form Tambah Jadwal Training (DI DALAM #trainingModule) -->
+    <section class="box" style="margin-bottom: 20px;">
+        <h3 style="margin-top: 0;">+ Tambah Jadwal Training</h3>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+            <input type="text" id="inputSuperior" placeholder="Nama Superior">
+            <input type="text" id="inputNama" placeholder="Nama Peserta">
+            <input type="text" id="inputStore" placeholder="Store (cth: JW4007)">
+            <input type="text" id="inputJudul" placeholder="Judul Training">
+            <input type="date" id="inputTanggal">
+            <input type="text" id="inputPukul" placeholder="Pukul (cth: 09:00 - 11:00)">
+            <input type="text" id="inputLinkTraining" placeholder="Link Training (Zoom / GMeet)">
+            <button type="button" onclick="tambahJadwalTraining()">Simpan Jadwal</button>
+        </div>
+    </section>
+
+    <!-- Filter, Pencarian & Copy Report WA -->
+    <section class="box" style="margin-bottom: 15px;">
+        <div class="filterBox" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+            <select id="filterSuperiorTraining" onchange="filterTraining()">
+                <option value="all">Semua Superior</option>
+            </select>
+            <input type="text" id="searchTraining" placeholder="Cari Nama / Store / Judul..." onkeyup="filterTraining()">
+            <button type="button" onclick="copyTrainingReportWA()" style="background:#16803c; color:#fff; border:none; padding:8px 14px; border-radius:6px; cursor:pointer; font-weight:bold;">
+                📋 Copy Report WA
+            </button>
+        </div>
+    </section>
+
+    <!-- Container Daftar Training (Dikelompokkan per Superior oleh JS) -->
     <div id="trainingResult"></div>
-</div>
-    <!-- Form Tambah Jadwal Training -->
-<div class="formBox" style="margin-bottom: 20px; padding: 15px; background: rgba(255,255,255,0.9); border-radius: 8px;">
-    <h3 style="margin-top: 0;">+ Tambah Jadwal Training</h3>
-    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
-        <input type="text" id="inputSuperior" placeholder="Nama Superior">
-        <input type="text" id="inputNama" placeholder="Nama Peserta">
-        <input type="text" id="inputStore" placeholder="Store (cth: JW4007)">
-        <input type="text" id="inputJudul" placeholder="Judul Training">
-        <input type="date" id="inputTanggal">
-        <input type="text" id="inputPukul" placeholder="Pukul (cth: 09:00 - 11:00)">
-        <input type="text" id="inputLinkTraining" placeholder="Link Training (Zoom / GMeet)">
-        <button onclick="tambahJadwalTraining()">Simpan Jadwal</button>
-    </div>
 </div>
     
 <!-- ======================================================
@@ -1232,86 +1246,37 @@ LIBRARY
 
 
 
-<!-- MAIN SCRIPT -->
-
+<!-- ======================================================
+OVERLAY & LIBRARY
+====================================================== -->
 <div id="popupOverlay" class="popupOverlay">
-
     <div class="popupBox">
-
-        <div id="popupIcon" class="popupIcon">
-            ✔
-        </div>
-
-        <div id="popupText" class="popupText">
-
-            Berhasil
-
-        </div>
-
+        <div id="popupIcon" class="popupIcon">✔</div>
+        <div id="popupText" class="popupText">Berhasil</div>
     </div>
-
 </div>
+
 <div id="confirmOverlay" class="popupOverlay">
-
     <div class="popupBox">
-
-        <div class="popupIcon">
-            ⚠
-        </div>
-
-        <div
-            id="confirmText"
-            class="popupText">
-
-            Konfirmasi
-
-        </div>
-
+        <div class="popupIcon">⚠</div>
+        <div id="confirmText" class="popupText">Konfirmasi</div>
         <div style="margin-top:25px;">
-
-            <button
-                id="btnCancelConfirm"
-                class="actionBtn">
-
-                Batal
-
-            </button>
-
-            <button
-                id="btnOkConfirm"
-                class="actionBtn deleteBtn">
-
-                Hapus
-
-            </button>
-
+            <button id="btnCancelConfirm" class="actionBtn">Batal</button>
+            <button id="btnOkConfirm" class="actionBtn deleteBtn">Hapus</button>
         </div>
-
     </div>
-
 </div>
-    
-    <!-- Loading Overlay -->
+
 <div id="loadingOverlay" class="loadingOverlay">
-
     <div class="loadingBox">
-
         <div class="loader"></div>
-
-        <div id="loadingText">
-            Loading...
-        </div>
-
+        <div id="loadingText">Loading...</div>
     </div>
-
 </div>
-    
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
 <script src="script.js"></script>
 
 </body>
-
 </html>
