@@ -754,7 +754,7 @@ function filterTraining() {
     tampilkanTrainingResult(filtered);
 }
 // 3. Render Tabel Dikelompokkan Berdasarkan Superior
-// Menyimpan kategori aktif per superior (default: "upcoming" / Training yang Akan Datang)
+// Menyimpan kategori aktif per superior (default: "today" / Training Hari Ini)
 const superiorActiveTab = {};
 
 function getTodayDateKey() {
@@ -800,12 +800,19 @@ function parseTrainingDateKey(rawDate) {
 
 function splitTrainingByTime(pesertaList) {
     const todayKey = getTodayDateKey();
+    const today = [];
     const upcoming = [];
     const completed = [];
 
     pesertaList.forEach(row => {
         const dateKey = parseTrainingDateKey(row.tanggal);
-        if (!dateKey || dateKey >= todayKey) {
+
+        if (!dateKey) {
+            // Jika tanggal kosong/tidak terbaca, masukkan ke upcoming agar tetap terpantau
+            upcoming.push(row);
+        } else if (dateKey === todayKey) {
+            today.push(row);
+        } else if (dateKey > todayKey) {
             upcoming.push(row);
         } else {
             completed.push(row);
@@ -813,9 +820,10 @@ function splitTrainingByTime(pesertaList) {
     });
 
     return {
+        today,
         upcoming,
-        all: pesertaList,
-        completed
+        completed,
+        all: pesertaList
     };
 }
 
@@ -870,7 +878,7 @@ function switchSuperiorTab(encodedSuperior, tabKey) {
     tampilkanTrainingResult(filtered);
 }
 
-// 3. Render Tabel Dikelompokkan Berdasarkan Superior & Break Down Waktu
+// Render Tabel Dikelompokkan Berdasarkan Superior & Break Down Waktu
 function tampilkanTrainingResult(data) {
     const container = document.getElementById("trainingResult");
     if (!container) return;
@@ -896,8 +904,8 @@ function tampilkanTrainingResult(data) {
         const encodedSup = encodeURIComponent(superior);
         const buckets = splitTrainingByTime(pesertaList);
 
-        const activeTab = superiorActiveTab[superior] || "upcoming";
-        const rowsToShow = buckets[activeTab] || buckets.upcoming;
+        const activeTab = superiorActiveTab[superior] || "today";
+        const rowsToShow = buckets[activeTab] || buckets.today;
         const tbodyId = `tbodySuperior_${idx}`;
 
         const tabStyle = (key) => {
@@ -924,14 +932,17 @@ function tampilkanTrainingResult(data) {
             </div>
 
             <div style="padding: 10px 15px; background: #fffdf2; border-bottom: 1px solid #eee; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                <button type="button" style="${tabStyle("today")}" onclick="switchSuperiorTab('${encodedSup}', 'today')">
+                    Training Hari Ini (${buckets.today.length})
+                </button>
                 <button type="button" style="${tabStyle("upcoming")}" onclick="switchSuperiorTab('${encodedSup}', 'upcoming')">
                     Training yang Akan Datang (${buckets.upcoming.length})
                 </button>
-                <button type="button" style="${tabStyle("all")}" onclick="switchSuperiorTab('${encodedSup}', 'all')">
-                    Semua Training (${buckets.all.length})
-                </button>
                 <button type="button" style="${tabStyle("completed")}" onclick="switchSuperiorTab('${encodedSup}', 'completed')">
                     Training yang Sudah Selesai (${buckets.completed.length})
+                </button>
+                <button type="button" style="${tabStyle("all")}" onclick="switchSuperiorTab('${encodedSup}', 'all')">
+                    Semua Training (${buckets.all.length})
                 </button>
             </div>
 
