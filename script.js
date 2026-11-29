@@ -754,6 +754,123 @@ function filterTraining() {
     tampilkanTrainingResult(filtered);
 }
 // 3. Render Tabel Dikelompokkan Berdasarkan Superior
+// Menyimpan kategori aktif per superior (default: "upcoming" / Training yang Akan Datang)
+const superiorActiveTab = {};
+
+function getTodayDateKey() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+}
+
+function parseTrainingDateKey(rawDate) {
+    if (!rawDate) return null;
+    const str = String(rawDate).trim();
+
+    // Format DD/MM/YYYY atau DD-MM-YYYY
+    let match = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (match) {
+        const d = match[1].padStart(2, "0");
+        const m = match[2].padStart(2, "0");
+        const y = match[3];
+        return `${y}-${m}-${d}`;
+    }
+
+    // Format YYYY-MM-DD atau ISO string
+    match = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+    if (match) {
+        const y = match[1];
+        const m = match[2].padStart(2, "0");
+        const d = match[3].padStart(2, "0");
+        return `${y}-${m}-${d}`;
+    }
+
+    const parsed = new Date(str);
+    if (!Number.isNaN(parsed.getTime())) {
+        const y = parsed.getFullYear();
+        const m = String(parsed.getMonth() + 1).padStart(2, "0");
+        const d = String(parsed.getDate()).padStart(2, "0");
+        return `${y}-${m}-${d}`;
+    }
+
+    return null;
+}
+
+function splitTrainingByTime(pesertaList) {
+    const todayKey = getTodayDateKey();
+    const upcoming = [];
+    const completed = [];
+
+    pesertaList.forEach(row => {
+        const dateKey = parseTrainingDateKey(row.tanggal);
+        if (!dateKey || dateKey >= todayKey) {
+            upcoming.push(row);
+        } else {
+            completed.push(row);
+        }
+    });
+
+    return {
+        upcoming,
+        all: pesertaList,
+        completed
+    };
+}
+
+function renderTrainingRowsHtml(pesertaList) {
+    if (!Array.isArray(pesertaList) || pesertaList.length === 0) {
+        return `
+            <tr>
+                <td colspan="7" style="text-align:center; padding:16px; color:#666;">
+                    Tidak ada jadwal training pada kategori ini.
+                </td>
+            </tr>
+        `;
+    }
+
+    return pesertaList.map(row => {
+        const isHadir = row.status === "Hadir";
+        const rawLink = String(row.linkTraining || "").trim();
+        const safeLink = rawLink
+            ? (/^https?:\/\//i.test(rawLink) ? rawLink : "https://" + rawLink)
+            : "";
+
+        const linkCell = safeLink
+            ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" style="color:#0b57d0; text-decoration:underline;">Buka Link</a>`
+            : `-`;
+
+        const tombolStatus = isHadir
+            ? `<button disabled style="background:#16803c; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:default;">✔ Hadir</button>`
+            : `<button type="button" onclick="konfirmasiHadir('${row.id}', '${row.nama}')" style="background:#e65100; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Konfirmasi Hadir</button>`;
+
+        return `
+            <tr class="${isHadir ? 'sama' : ''}">
+                <td>${row.nama}</td>
+                <td>${row.store}</td>
+                <td>${row.judul}</td>
+                <td>${row.tanggal || "-"}</td>
+                <td>${row.pukul}</td>
+                <td style="text-align:center;">${linkCell}</td>
+                <td style="text-align:center;">${tombolStatus}</td>
+            </tr>
+        `;
+    }).join("");
+}
+
+function switchSuperiorTab(encodedSuperior, tabKey) {
+    const superior = decodeURIComponent(encodedSuperior);
+    superiorActiveTab[superior] = tabKey;
+
+    const filtered = typeof getFilteredTrainingData === "function"
+        ? getFilteredTrainingData()
+        : trainingGlobal;
+
+    tampilkanTrainingResult(filtered);
+}
+
+// 3. Render Tabel Dikelompokkan Berdasarkan Superior & Break Down Waktu
 function tampilkanTrainingResult(data) {
     const container = document.getElementById("trainingResult");
     if (!container) return;
@@ -774,18 +891,50 @@ function tampilkanTrainingResult(data) {
 
     let html = "";
 
-    Object.keys(groupedBySuperior).forEach(superior => {
+    Object.keys(groupedBySuperior).forEach((superior, idx) => {
         const pesertaList = groupedBySuperior[superior];
         const encodedSup = encodeURIComponent(superior);
+        const buckets = splitTrainingByTime(pesertaList);
+
+        const activeTab = superiorActiveTab[superior] || "upcoming";
+        const rowsToShow = buckets[activeTab] || buckets.upcoming;
+        const tbodyId = `tbodySuperior_${idx}`;
+
+        const tabStyle = (key) => {
+            const isActive = activeTab === key;
+            return `
+                padding: 7px 14px;
+                border-radius: 6px;
+                border: 1px solid ${isActive ? "#111" : "#ddd"};
+                background: ${isActive ? "#111" : "#f7f7f7"};
+                color: ${isActive ? "#FFD400" : "#222"};
+                font-weight: ${isActive ? "700" : "500"};
+                font-size: 13px;
+                cursor: pointer;
+            `;
+        };
 
         html += `
-        <div class="superior-group" style="margin-bottom: 25px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
-            <div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
+        <div class="superior-group" style="margin-bottom: 25px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden; background: #fff;">
+            <div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <span>👤 Superior: ${superior} (${pesertaList.length} Peserta)</span>
-                <button type="button" onclick="copyReportBySingleSuperior('${encodedSup}')" style="background:#111; color:#FFD400; border:none; padding:4px 10px; border-radius:4px; cursor:pointer; font-size:12px;">
+                <button type="button" onclick="copyReportBySingleSuperior('${encodedSup}')" style="background:#111; color:#FFD400; border:none; padding:5px 12px; border-radius:4px; cursor:pointer; font-size:12px;">
                     📋 Copy Superior Ini
                 </button>
             </div>
+
+            <div style="padding: 10px 15px; background: #fffdf2; border-bottom: 1px solid #eee; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+                <button type="button" style="${tabStyle("upcoming")}" onclick="switchSuperiorTab('${encodedSup}', 'upcoming')">
+                    Training yang Akan Datang (${buckets.upcoming.length})
+                </button>
+                <button type="button" style="${tabStyle("all")}" onclick="switchSuperiorTab('${encodedSup}', 'all')">
+                    Semua Training (${buckets.all.length})
+                </button>
+                <button type="button" style="${tabStyle("completed")}" onclick="switchSuperiorTab('${encodedSup}', 'completed')">
+                    Training yang Sudah Selesai (${buckets.completed.length})
+                </button>
+            </div>
+
             <div style="overflow-x: auto;">
                 <table style="width: 100%; border-collapse: collapse;">
                     <thead>
@@ -799,38 +948,8 @@ function tampilkanTrainingResult(data) {
                             <th>Status Kehadiran</th>
                         </tr>
                     </thead>
-                    <tbody>
-        `;
-
-        pesertaList.forEach(row => {
-            const isHadir = row.status === "Hadir";
-            const rawLink = String(row.linkTraining || "").trim();
-            const safeLink = rawLink
-                ? (/^https?:\/\//i.test(rawLink) ? rawLink : "https://" + rawLink)
-                : "";
-
-            const linkCell = safeLink
-                ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" style="color:#0b57d0; text-decoration:underline;">Buka Link</a>`
-                : `-`;
-
-            const tombolStatus = isHadir
-                ? `<button disabled style="background:#16803c; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:default;">✔ Hadir</button>`
-                : `<button type="button" onclick="konfirmasiHadir('${row.id}', '${row.nama}')" style="background:#e65100; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Konfirmasi Hadir</button>`;
-
-            html += `
-                <tr class="${isHadir ? 'sama' : ''}">
-                    <td>${row.nama}</td>
-                    <td>${row.store}</td>
-                    <td>${row.judul}</td>
-                    <td>${row.tanggal || "-"}</td>
-                    <td>${row.pukul}</td>
-                    <td style="text-align:center;">${linkCell}</td>
-                    <td style="text-align:center;">${tombolStatus}</td>
-                </tr>
-            `;
-        });
-
-        html += `
+                    <tbody id="${tbodyId}">
+                        ${renderTrainingRowsHtml(rowsToShow)}
                     </tbody>
                 </table>
             </div>
