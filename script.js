@@ -755,6 +755,7 @@ function tampilkanTrainingResult(data) {
                             <th>Store</th>
                             <th>Judul Training</th>
                             <th>Pukul</th>
+                            <th>Link Training</th>
                             <th>Status Kehadiran</th>
                         </tr>
                     </thead>
@@ -763,6 +764,14 @@ function tampilkanTrainingResult(data) {
 
         pesertaList.forEach(row => {
             const isHadir = row.status === "Hadir";
+            const rawLink = String(row.linkTraining || "").trim();
+            const safeLink = rawLink
+                ? (/^https?:\/\//i.test(rawLink) ? rawLink : "https://" + rawLink)
+                : "";
+
+            const linkCell = safeLink
+                ? `<a href="${safeLink}" target="_blank" rel="noopener noreferrer" style="color:#0b57d0; text-decoration:underline;">Buka Link</a>`
+                : `-`;
 
             const tombolStatus = isHadir
                 ? `<button disabled style="background:#16803c; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:default;">✔ Hadir</button>`
@@ -774,6 +783,7 @@ function tampilkanTrainingResult(data) {
                     <td>${row.store}</td>
                     <td>${row.judul}</td>
                     <td>${row.pukul}</td>
+                    <td style="text-align:center;">${linkCell}</td>
                     <td style="text-align:center;">${tombolStatus}</td>
                 </tr>
             `;
@@ -789,7 +799,6 @@ function tampilkanTrainingResult(data) {
 
     container.innerHTML = html;
 }
-
 // 4. Tambah Jadwal Training
 function tambahJadwalTraining() {
     const superior = document.getElementById("inputSuperior").value.trim();
@@ -797,8 +806,9 @@ function tambahJadwalTraining() {
     const store = document.getElementById("inputStore").value.trim();
     const judul = document.getElementById("inputJudul").value.trim();
     const pukul = document.getElementById("inputPukul").value.trim();
+    const linkTraining = document.getElementById("inputLinkTraining").value.trim();
 
-    if (!superior || !nama || !store || !judul || !pukul) {
+    if (!superior || !nama || !store || !judul || !pukul || !linkTraining) {
         showPopup("Semua kolom jadwal training wajib diisi", "⚠");
         return;
     }
@@ -820,6 +830,7 @@ function tambahJadwalTraining() {
             store: store,
             judul: judul,
             pukul: pukul,
+            linkTraining: linkTraining,
             status: "Belum Hadir"
         })
     })
@@ -830,6 +841,7 @@ function tambahJadwalTraining() {
             document.getElementById("inputNama").value = "";
             document.getElementById("inputJudul").value = "";
             document.getElementById("inputPukul").value = "";
+            document.getElementById("inputLinkTraining").value = "";
 
             showPopup("Jadwal training berhasil ditambahkan", "✔");
             loadTrainingData();
