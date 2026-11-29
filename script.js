@@ -605,7 +605,6 @@ function logout(){
 ===================================================== */
 
 function openModule(module){
-
     document.getElementById("dashboardPage").style.display="none";
 
     document.querySelectorAll(".modulePage")
@@ -619,14 +618,14 @@ function openModule(module){
 
     // Tampilkan hanya jika modul Itemize
     const counter=document.getElementById("itemizeCounter");
-
     if(counter){
-        counter.style.display =
-            module==="itemize"
-            ? "block"
-            : "none";
+        counter.style.display = module==="itemize" ? "block" : "none";
     }
 
+    // Otomatis load data jika modul training dibuka
+    if(module === "training"){
+        loadTrainingData();
+    }
 }
 
 function backDashboard(){
@@ -647,6 +646,190 @@ function backDashboard(){
         counter.style.display = "none";
     }
 
+}
+/* =====================================================
+   TRAINING MODULE
+===================================================== */
+
+let trainingGlobal = [];
+
+// 1. Load Data Training dari Google Sheet
+function loadTrainingData() {
+    const storeCode = localStorage.getItem("storeCode");
+    if (!storeCode) return;
+
+    showLoading("Memuat data training...");
+
+    const url = GAS_URL + "?action=getTrainingData&storeCode=" + encodeURIComponent(storeCode);
+
+    fetch(url)
+        .then(res => res.json())
+        .then(result => {
+            hideLoading();
+            if (!result.success) {
+                showPopup(result.message || "Gagal memuat data training", "❌");
+                return;
+            }
+
+            trainingGlobal = result.data || [];
+            populateAtasanDropdown(trainingGlobal);
+            tampilkanTrainingResult(trainingGlobal);
+        })
+        .catch(err => {
+            hideLoading();
+            console.error("TRAINING LOAD ERROR:", err);
+            showPopup("Gagal koneksi ke server", "❌");
+        });
+}
+
+// 2. Isi Dropdown Filter Atasan secara dinamis
+function populateAtasanDropdown(data) {
+    const select = document.getElementById("filterAtasanTraining");
+    if (!select) return;
+
+    const atasanList = [...new Set(data.map(item => item.atasan).filter(Boolean))];
+    
+    select.innerHTML = `<option value="all">Semua Atasan</option>`;
+    atasanList.forEach(atasan => {
+        select.innerHTML += `<option value="${atasan}">${atasan}</option>`;
+    });
+}
+
+// 3. Filter & Search Data Training
+function filterTraining() {
+    const atasanFilter = document.getElementById("filterAtasanTraining").value;
+    const keyword = document.getElementById("searchTraining").value.toLowerCase();
+
+    let filtered = [...trainingGlobal];
+
+    if (atasanFilter !== "all") {
+        filtered = filtered.filter(row => row.atasan === atasanFilter);
+    }
+
+    if (keyword) {
+        filtered = filtered.filter(row =>
+            (row.nama || "").toLowerCase().includes(keyword) ||
+            (row.store || "").toLowerCase().includes(keyword) ||
+            (row.judul || "").toLowerCase().includes(keyword)
+        );
+    }
+
+    tampilkanTrainingResult(filtered);
+}
+
+// 4. Render Tabel Dikelompokkan Berdasarkan Atasan
+function tampilkanTrainingResult(data) {
+    const container = document.getElementById("trainingResult");
+    if (!container) return;
+
+    if (data.length === 0) {
+        container.innerHTML = `<p style="text-align:center; padding:20px;">Tidak ada jadwal training ditemukan.</p>`;
+        return;
+    }
+
+    // Kelompokkan data berdasarkan nama atasan
+    const groupedByAtasan = data.reduce((acc, row) => {
+        const namaAtasan = row.atasan || "Tanpa Atasan";
+        if (!acc[namaAtasan]) {
+            acc[namaAtasan] = [];
+        }
+        acc[namaAtasan].push(row);
+        return acc;
+    }, {});
+
+    let html = "";
+
+    // Loop setiap kelompok atasan
+    Object.keys(groupedByAtasan).forEach(atasan => {
+        const pesertaList = groupedByAtasan[atasan];
+
+        html += `
+        <div class="atasan-group" style="margin-bottom: 25px; border: 1px solid #ddd; border-radius: 8px; overflow: hidden;">
+            <div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold;">
+                👤 Atasan: ${atasan} (${pesertaList.length} Peserta)
+            </div>
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse;">
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>Store</th>
+                            <th>Judul Training</th>
+                            <th>Pukul</th>
+                            <th>Status Kehadiran</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+        `;
+
+        pesertaList.forEach(row => {
+            const isHadir = row.status === "Hadir";
+            
+            // Tampilan tombol berdasarkan status kehadiran
+            const tombolStatus = isHadir
+                ? `<button disabled style="background:#16803c; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:default;">✔ Hadir</button>`
+                : `<button onclick="konfirmasiHadir('${row.id}', '${row.nama}')" style="background:#e65100; color:#fff; border:none; padding:6px 12px; border-radius:4px; cursor:pointer;">Konfirmasi Hadir</button>`;
+
+            html += `
+                <tr class="${isHadir ? 'sama' : ''}">
+                    <td>${row.nama}</td>
+                    <td>${row.store}</td>
+                    <td>${row.judul}</td>
+                    <td>${row.pukul}</td>
+                    <td style="text-align:center;">${tombolStatus}</td>
+                </tr>
+            `;
+        });
+
+        html += `
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        `;
+    });
+
+    container.innerHTML = html;
+}
+
+// 5. Update Status Kehadiran ke Google Sheet
+async function konfirmasiHadir(trainingId, namaPeserta) {
+    const ok = await showConfirm(`Konfirmasi kehadiran training untuk <b>${namaPeserta}</b>?`);
+    if (!ok) return;
+
+    showLoading("Menyimpan kehadiran...");
+
+    fetch(GAS_URL, {
+        method: "POST",
+        headers: {
+            "Content-Type": "text/plain;charset=utf-8"
+        },
+        body: JSON.stringify({
+            action: "updateTrainingAttendance",
+            id: trainingId,
+            status: "Hadir"
+        })
+    })
+    .then(res => res.json())
+    .then(result => {
+        hideLoading();
+        if (result.success) {
+            // Update data lokal agar UI langsung berubah tanpa reload penuh
+            const item = trainingGlobal.find(x => String(x.id) === String(trainingId));
+            if (item) {
+                item.status = "Hadir";
+            }
+            filterTraining(); // Render ulang sesuai filter aktif
+            showPopup("Kehadiran berhasil dikonfirmasi", "✔");
+        } else {
+            showPopup(result.message || "Gagal update status", "❌");
+        }
+    })
+    .catch(err => {
+        hideLoading();
+        console.error("UPDATE TRAINING ERROR:", err);
+        showPopup("Gagal koneksi ke server", "❌");
+    });
 }
 /* =====================================================
    STOCK BALANCE MODULE
