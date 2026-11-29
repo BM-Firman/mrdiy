@@ -876,7 +876,7 @@ function tambahJadwalTraining() {
             linkTraining
         })
     })
-    .then(res => res.json())
+   .then(res => res.json())
     .then(data => {
         hideLoading();
         if (data.status === "success" || data.success) {
@@ -890,8 +890,8 @@ function tambahJadwalTraining() {
 
             closeFormTraining();
             showPopup("Jadwal training berhasil disimpan", "✔");
-            if (typeof loadTraining === "function") {
-                loadTraining();
+            if (typeof loadTrainingData === "function") {
+                loadTrainingData();
             }
         } else {
             showPopup(data.message || "Gagal menyimpan jadwal training", "⚠");
