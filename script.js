@@ -27,7 +27,7 @@ const SESSION_DURATION = 60 * 60 * 1000; // 1 jam
 let sessionTimer = null;
 
 const GAS_URL =
-"https://script.google.com/macros/s/AKfycby-6p9xJjnL_kAF40w9YBjEixvZlrZUNL6DrvA5MDIWbOSTS_kGMCBxtp_tDxw_ffvc/exec";
+"https://script.google.com/macros/s/AKfycbxoflrpjf93Avm7ZYLM0Sfix9c0imq1LGgEgs_rXc6tA-SK2AZzBhxV-DU4qjfU9M5T/exec";
 
 
 // =====================================================
