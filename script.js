@@ -754,6 +754,7 @@ function tampilkanTrainingResult(data) {
                             <th>Nama</th>
                             <th>Store</th>
                             <th>Judul Training</th>
+                            <th>Tanggal</th>
                             <th>Pukul</th>
                             <th>Link Training</th>
                             <th>Status Kehadiran</th>
@@ -782,6 +783,7 @@ function tampilkanTrainingResult(data) {
                     <td>${row.nama}</td>
                     <td>${row.store}</td>
                     <td>${row.judul}</td>
+                    <td>${row.tanggal || "-"}</td>
                     <td>${row.pukul}</td>
                     <td style="text-align:center;">${linkCell}</td>
                     <td style="text-align:center;">${tombolStatus}</td>
@@ -805,10 +807,11 @@ function tambahJadwalTraining() {
     const nama = document.getElementById("inputNama").value.trim();
     const store = document.getElementById("inputStore").value.trim();
     const judul = document.getElementById("inputJudul").value.trim();
+    const tanggal = document.getElementById("inputTanggal").value.trim();
     const pukul = document.getElementById("inputPukul").value.trim();
     const linkTraining = document.getElementById("inputLinkTraining").value.trim();
 
-    if (!superior || !nama || !store || !judul || !pukul || !linkTraining) {
+    if (!superior || !nama || !store || !judul || !tanggal || !pukul || !linkTraining) {
         showPopup("Semua kolom jadwal training wajib diisi", "⚠");
         return;
     }
@@ -829,6 +832,7 @@ function tambahJadwalTraining() {
             nama: nama,
             store: store,
             judul: judul,
+            tanggal: tanggal,
             pukul: pukul,
             linkTraining: linkTraining,
             status: "Belum Hadir"
@@ -840,6 +844,7 @@ function tambahJadwalTraining() {
         if (result.success) {
             document.getElementById("inputNama").value = "";
             document.getElementById("inputJudul").value = "";
+            document.getElementById("inputTanggal").value = "";
             document.getElementById("inputPukul").value = "";
             document.getElementById("inputLinkTraining").value = "";
 
