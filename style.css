@@ -1761,3 +1761,9 @@ small{
 
     font-size:14px;
 }
+/* Ganti nama selector di bawah sesuai hasil Inspect Element */
+.nama-class-version,
+.nama-class-status,
+.nama-class-module {
+    display: none !important;
+}
