@@ -927,7 +927,7 @@ function tampilkanTrainingResult(data) {
             <div style="background: #FFD400; color: #111; padding: 10px 15px; font-weight: bold; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <span>👤 Superior: ${superior} (${pesertaList.length} Peserta)</span>
                 <button type="button" onclick="copyReportBySingleSuperior('${encodedSup}')" style="background:#111; color:#FFD400; border:none; padding:5px 12px; border-radius:4px; cursor:pointer; font-size:12px;">
-                    📋 Copy Superior Ini
+                    📋 Copy Report WA
                 </button>
             </div>
 
@@ -1073,14 +1073,51 @@ async function konfirmasiHadir(trainingId, namaPeserta) {
         showPopup("Gagal koneksi ke server", "❌");
     });
 }
+function getSuperiorTabLabel(tabKey) {
+    switch (tabKey) {
+        case "today":
+            return "Training Hari Ini";
+        case "upcoming":
+            return "Training yang Akan Datang";
+        case "completed":
+            return "Training yang Sudah Selesai";
+        case "all":
+        default:
+            return "Semua Training";
+    }
+}
+
 function copyReportBySingleSuperior(encodedSuperior) {
     const targetSuperior = decodeURIComponent(encodedSuperior);
-    const data = (trainingGlobal || []).filter(
-        row => (row.superior || row.atasan || "Tanpa Superior") === targetSuperior
+
+    // Ambil data yang sudah melewati filter search/dropdown superior jika ada
+    const baseData = typeof getFilteredTrainingData === "function"
+        ? getFilteredTrainingData()
+        : (trainingGlobal || []);
+
+    const superiorData = baseData.filter(
+        row => (String(row.superior || row.atasan || "Tanpa Superior").trim() || "Tanpa Superior") === targetSuperior
     );
 
-    if (data.length === 0) {
+    if (superiorData.length === 0) {
         showPopup("Tidak ada data untuk superior ini", "⚠");
+        return;
+    }
+
+    // Ambil tab waktu yang sedang aktif di superior ini (default: "today")
+    const activeTab = (typeof superiorActiveTab !== "undefined" && superiorActiveTab[targetSuperior])
+        ? superiorActiveTab[targetSuperior]
+        : "today";
+
+    const buckets = typeof splitTrainingByTime === "function"
+        ? splitTrainingByTime(superiorData)
+        : { today: superiorData, upcoming: superiorData, completed: superiorData, all: superiorData };
+
+    const data = buckets[activeTab] || buckets.today;
+    const filterLabel = getSuperiorTabLabel(activeTab);
+
+    if (data.length === 0) {
+        showPopup(`Tidak ada data "${filterLabel}" untuk ${targetSuperior}`, "⚠");
         return;
     }
 
@@ -1097,8 +1134,9 @@ function copyReportBySingleSuperior(encodedSuperior) {
 
     let lines = [];
     lines.push("*LAPORAN ATTENDANCE TRAINING*");
-    lines.push(`Tanggal Cetak: ${tanggalCetak}`);
+    lines.push(`Tanggal: ${tanggalCetak}`);
     lines.push(`Superior: *${targetSuperior}*`);
+    lines.push(`Filter Waktu: *${filterLabel}*`);
     lines.push(`Ringkasan: *${totalHadir}* Hadir | *${totalBelumHadir}* Belum Hadir (Total: ${totalPeserta})`);
     lines.push("----------------------------------------");
 
@@ -1120,7 +1158,7 @@ function copyReportBySingleSuperior(encodedSuperior) {
 
     if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(reportText)
-            .then(() => showPopup(`Report ${targetSuperior} berhasil di-copy`, "📋"))
+            .then(() => showPopup(`Report ${targetSuperior} (${filterLabel}) berhasil di-copy`, "📋"))
             .catch(() => fallbackCopyText(reportText));
     } else {
         fallbackCopyText(reportText);
