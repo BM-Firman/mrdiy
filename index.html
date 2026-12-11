@@ -224,6 +224,30 @@ DASHBOARD
 
         </div>
 
+        <div
+            class="menuCard"
+            onclick="openModule('ctnTarget')">
+
+            <div class="icon">
+
+                📋
+
+            </div>
+
+            <h3>
+
+                Target Display CTN
+
+            </h3>
+
+            <p>
+
+                Breakdown Target Carton & Staff
+
+            </p>
+
+        </div>
+
 
 
         <div
@@ -255,6 +279,63 @@ DASHBOARD
 
 
     <section class="dashboardInfo">
+
+    </section>
+
+</div>
+
+
+<!-- ======================================================
+CTN DISPLAY TARGET MODULE
+====================================================== -->
+
+<div
+    id="ctnTargetModule"
+    class="container modulePage"
+    style="display:none"
+>
+
+    <header class="header">
+
+        <div class="userInfo">
+
+            👤 <span class="storeInfo"></span>
+
+        </div>
+
+        <div class="headerLeft">
+
+            <img
+                src="logo mrdiy.png"
+                class="logo"
+                alt="MR DIY"
+            >
+
+            <div class="headerText">
+
+                <h1>
+                    Target Display CTN
+                </h1>
+
+                <p>
+                    Breakdown Target Carton & Staff In Charge
+                </p>
+
+            </div>
+
+        </div>
+
+        <button type="button" onclick="backDashboard()">
+
+            ⬅ Dashboard
+
+        </button>
+
+    </header>
+
+    <section class="box">
+
+        <div id="ctnTargetContent"></div>
 
     </section>
 
@@ -1192,15 +1273,6 @@ REPORT MODULE
 
 
 </div>
-
-
-<!-- ======================================================
-LIBRARY
-====================================================== -->
-
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-
 
 
 <!-- ======================================================
