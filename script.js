@@ -626,8 +626,16 @@ function openModule(module){
     if(module === "training"){
         loadTrainingData();
     }
-}
 
+    // Otomatis render jika modul Target Display CTN dibuka
+    if(module === "ctnTarget"){
+        if(typeof loadCtnLocal === "function" && loadCtnLocal()){
+            renderCtnModule();
+        } else if(typeof initCtnSchedule === "function"){
+            initCtnSchedule(160, 3);
+        }
+    }
+}
 function backDashboard(){
 
     document
