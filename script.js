@@ -647,6 +647,499 @@ function backDashboard(){
     }
 
 }
+
+// =====================================================
+// CTN DISPLAY TARGET MODULE (DENGAN NAMA & BOBOT ROLE)
+// =====================================================
+
+const CTN_ROLE_WEIGHTS = {
+    "Staff": 3,
+    "Assistant Supervisor": 2,
+    "Supervisor": 1
+};
+
+let ctnState = {
+    totalCtn: 160,
+    targetDays: 3,
+    activeDay: 1,
+    days: []
+    // Setiap item day:
+    // {
+    //   day: 1,
+    //   members: [{ id: "m1", name: "Budi", role: "Staff", completed: 0 }],
+    //   targetTeam: 0,
+    //   remainingAtStart: 0
+    // }
+};
+
+function getCtnStorageKey() {
+    const storeCode = localStorage.getItem("storeCode") || "DEFAULT";
+    return `mrdiy_ctn_target_${storeCode}`;
+}
+
+function saveCtnLocal() {
+    try {
+        localStorage.setItem(getCtnStorageKey(), JSON.stringify(ctnState));
+    } catch (err) {
+        console.error("Gagal menyimpan state CTN:", err);
+    }
+}
+
+function loadCtnLocal() {
+    try {
+        const raw = localStorage.getItem(getCtnStorageKey());
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.days) && parsed.days.length > 0) {
+            // Migrasi otomatis jika masih format lama (staff string[])
+            parsed.days = parsed.days.map(d => {
+                if (!Array.isArray(d.members) && Array.isArray(d.staff)) {
+                    const compMap = d.completedByStaff || {};
+                    d.members = d.staff.map((name, idx) => ({
+                        id: `m_${d.day}_${idx}_${Date.now()}`,
+                        name,
+                        role: "Staff",
+                        completed: Math.max(0, Number(compMap[name]) || 0)
+                    }));
+                }
+                return {
+                    ...d,
+                    members: Array.isArray(d.members) ? d.members : []
+                };
+            });
+            ctnState = parsed;
+            return true;
+        }
+    } catch (err) {
+        console.error("Gagal memuat state CTN:", err);
+    }
+    return false;
+}
+
+function getDefaultMembers() {
+    const ts = Date.now();
+    return [
+        { id: `def_1_${ts}`, name: "Staff 1", role: "Staff", completed: 0 },
+        { id: `def_2_${ts}`, name: "Staff 2", role: "Staff", completed: 0 },
+        { id: `def_3_${ts}`, name: "Ass. Supervisor 1", role: "Assistant Supervisor", completed: 0 },
+        { id: `def_4_${ts}`, name: "Supervisor 1", role: "Supervisor", completed: 0 }
+    ];
+}
+
+function initCtnSchedule(totalCtn, targetDays) {
+    const safeCtn = Math.max(0, Math.floor(Number(totalCtn) || 0));
+    const safeDays = Math.max(1, Math.min(30, Math.floor(Number(targetDays) || 1)));
+
+    const days = [];
+    for (let i = 1; i <= safeDays; i++) {
+        days.push({
+            day: i,
+            members: getDefaultMembers().map((m, idx) => ({
+                ...m,
+                id: `d${i}_m${idx}_${Date.now()}`
+            })),
+            targetTeam: 0,
+            remainingAtStart: 0
+        });
+    }
+
+    ctnState = {
+        totalCtn: safeCtn,
+        targetDays: safeDays,
+        activeDay: 1,
+        days
+    };
+
+    recalculateCtnTargets();
+    saveCtnLocal();
+    renderCtnModule();
+}
+
+function getDayCompletedTotal(dayObj) {
+    if (!dayObj || !Array.isArray(dayObj.members)) return 0;
+    return dayObj.members.reduce(
+        (acc, m) => acc + Math.max(0, Number(m.completed) || 0),
+        0
+    );
+}
+
+function getTotalCompletedUpToDay(dayIndex) {
+    let sum = 0;
+    for (let d = 0; d < dayIndex; d++) {
+        sum += getDayCompletedTotal(ctnState.days[d]);
+    }
+    return sum;
+}
+
+function getAllCompletedCtn() {
+    return ctnState.days.reduce((acc, dayObj) => acc + getDayCompletedTotal(dayObj), 0);
+}
+
+function recalculateCtnTargets() {
+    const totalCtn = Math.max(0, Number(ctnState.totalCtn) || 0);
+    const numDays = ctnState.days.length;
+
+    for (let i = 0; i < numDays; i++) {
+        const dayObj = ctnState.days[i];
+        const doneBefore = getTotalCompletedUpToDay(i);
+        const remainingCtn = Math.max(0, totalCtn - doneBefore);
+        const remainingDays = numDays - i;
+
+        const dayTarget = remainingDays === 1
+            ? remainingCtn
+            : Math.ceil(remainingCtn / remainingDays);
+
+        dayObj.remainingAtStart = remainingCtn;
+        dayObj.targetTeam = dayTarget;
+    }
+}
+
+function getRoleWeight(role) {
+    return CTN_ROLE_WEIGHTS[role] ?? 1;
+}
+
+// Pembagian target tim berdasarkan bobot role (Staff > Assistant Supervisor > Supervisor)
+// Total hasil pembagian selalu sama dengan targetTeam
+function distributeWeightedTarget(targetTeam, members) {
+    if (!Array.isArray(members) || members.length === 0) return [];
+    const safeTarget = Math.max(0, Math.floor(Number(targetTeam) || 0));
+
+    const weightedItems = members.map((m, idx) => {
+        const weight = getRoleWeight(m.role);
+        return { member: m, weight, idx };
+    });
+
+    const totalWeight = weightedItems.reduce((sum, item) => sum + item.weight, 0);
+
+    if (totalWeight <= 0) {
+        const even = Math.floor(safeTarget / weightedItems.length);
+        const rem = safeTarget % weightedItems.length;
+        return weightedItems.map((item, i) => ({
+            ...item.member,
+            weight: 1,
+            target: even + (i < rem ? 1 : 0)
+        }));
+    }
+
+    const rawShares = weightedItems.map(item => {
+        const exact = (safeTarget * item.weight) / totalWeight;
+        const floored = Math.floor(exact);
+        return {
+            ...item,
+            target: floored,
+            fraction: exact - floored
+        };
+    });
+
+    let allocated = rawShares.reduce((sum, x) => sum + x.target, 0);
+    let remainder = safeTarget - allocated;
+
+    // Urutan prioritas sisa: bobot terbesar (Staff -> AS -> SPV), lalu fraction terbesar, lalu urutan input
+    const priorityOrder = [...rawShares].sort((a, b) => {
+        if (b.weight !== a.weight) return b.weight - a.weight;
+        if (b.fraction !== a.fraction) return b.fraction - a.fraction;
+        return a.idx - b.idx;
+    });
+
+    for (let i = 0; i < remainder; i++) {
+        priorityOrder[i % priorityOrder.length].target += 1;
+    }
+
+    return rawShares.map(x => ({
+        ...x.member,
+        weight: x.weight,
+        target: x.target
+    }));
+}
+
+function createCtnPlan() {
+    const ctnInput = document.getElementById("ctnArrivalInput");
+    const daysInput = document.getElementById("ctnTargetDaysInput");
+
+    const totalCtn = Number(ctnInput ? ctnInput.value : 160);
+    const targetDays = Number(daysInput ? daysInput.value : 3);
+
+    if (!totalCtn || totalCtn <= 0) {
+        showPopup("Masukkan jumlah kedatangan carton (> 0)", "⚠");
+        return;
+    }
+    if (!targetDays || targetDays <= 0) {
+        showPopup("Masukkan target hari display (>= 1)", "⚠");
+        return;
+    }
+
+    initCtnSchedule(totalCtn, targetDays);
+    showPopup(`Plan ${totalCtn} CTN untuk ${targetDays} hari dibuat`, "✔");
+}
+
+function selectCtnDay(dayNumber) {
+    ctnState.activeDay = dayNumber;
+    recalculateCtnTargets();
+    saveCtnLocal();
+    renderCtnModule();
+}
+
+function addCtnMember() {
+    const nameEl = document.getElementById("ctnNewStaffName");
+    const roleEl = document.getElementById("ctnNewStaffRole");
+    if (!nameEl || !roleEl) return;
+
+    const name = nameEl.value.trim();
+    const role = roleEl.value || "Staff";
+
+    if (!name) {
+        showPopup("Nama staff wajib diisi", "⚠");
+        return;
+    }
+
+    const dayObj = ctnState.days[ctnState.activeDay - 1];
+    if (!dayObj) return;
+
+    dayObj.members.push({
+        id: `m_${dayObj.day}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        role,
+        completed: 0
+    });
+
+    nameEl.value = "";
+    recalculateCtnTargets();
+    saveCtnLocal();
+    renderCtnModule();
+}
+
+function updateCtnMemberRole(memberId, newRole) {
+    const dayObj = ctnState.days[ctnState.activeDay - 1];
+    if (!dayObj) return;
+
+    const member = dayObj.members.find(m => m.id === memberId);
+    if (!member) return;
+
+    member.role = newRole;
+    recalculateCtnTargets();
+    saveCtnLocal();
+    renderCtnModule();
+}
+
+function updateCtnMemberCompleted(memberId, value) {
+    const dayObj = ctnState.days[ctnState.activeDay - 1];
+    if (!dayObj) return;
+
+    const member = dayObj.members.find(m => m.id === memberId);
+    if (!member) return;
+
+    member.completed = Math.max(0, Math.floor(Number(value) || 0));
+    recalculateCtnTargets();
+    saveCtnLocal();
+    renderCtnModule();
+}
+
+function removeCtnMember(memberId) {
+    const dayObj = ctnState.days[ctnState.activeDay - 1];
+    if (!dayObj) return;
+
+    if (dayObj.members.length <= 1) {
+        showPopup("Minimal harus ada 1 orang in charge", "⚠");
+        return;
+    }
+
+    dayObj.members = dayObj.members.filter(m => m.id !== memberId);
+    recalculateCtnTargets();
+    saveCtnLocal();
+    renderCtnModule();
+}
+
+function copyCtnReportWA() {
+    const dayObj = ctnState.days[ctnState.activeDay - 1];
+    if (!dayObj) return;
+
+    const doneBefore = getTotalCompletedUpToDay(ctnState.activeDay - 1);
+    const dayDone = getDayCompletedTotal(dayObj);
+    const totalDone = doneBefore + dayDone;
+    const remainingTotal = Math.max(0, ctnState.totalCtn - totalDone);
+    const breakdown = distributeWeightedTarget(dayObj.targetTeam, dayObj.members);
+
+    const storeCode = localStorage.getItem("storeCode") || "-";
+    const storeName = localStorage.getItem("storeName") || "";
+
+    const lines = [
+        "*TARGET DISPLAY CARTON (CTN)*",
+        `Store: *${storeCode}${storeName ? " - " + storeName : ""}*`,
+        `Hari ke-*${dayObj.day}* dari *${ctnState.targetDays}* hari`,
+        `Total Kedatangan: *${ctnState.totalCtn} CTN* | Terdisplay: *${totalDone} CTN* | Sisa: *${remainingTotal} CTN*`,
+        `Target Tim Hari Ini: *${dayObj.targetTeam} CTN* (${breakdown.length} Orang In Charge)`,
+        "----------------------------------------"
+    ];
+
+    breakdown.forEach((m, idx) => {
+        const realisasi = Math.max(0, Number(m.completed) || 0);
+        const sisa = Math.max(0, m.target - realisasi);
+        lines.push(
+            `${idx + 1}. *${m.name}* (${m.role}, Bobot ${m.weight}) → Target: *${m.target} CTN* | Realisasi: ${realisasi} CTN (Sisa: ${sisa})`
+        );
+    });
+
+    const text = lines.join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text)
+            .then(() => showPopup("Report Target CTN berhasil di-copy", "📋"))
+            .catch(() => showPopup("Gagal copy ke clipboard", "❌"));
+    } else {
+        showPopup("Browser tidak mendukung clipboard otomatis", "⚠");
+    }
+}
+
+function renderCtnModule() {
+    const container = document.getElementById("ctnTargetContent");
+    if (!container) return;
+
+    recalculateCtnTargets();
+
+    const totalCtn = Math.max(0, Number(ctnState.totalCtn) || 0);
+    const totalCompleted = getAllCompletedCtn();
+    const totalRemaining = Math.max(0, totalCtn - totalCompleted);
+    const progressPct = totalCtn > 0 ? Math.min(100, (totalCompleted / totalCtn) * 100).toFixed(1) : "0.0";
+
+    const activeIdx = Math.min(Math.max(0, ctnState.activeDay - 1), ctnState.days.length - 1);
+    const activeDayObj = ctnState.days[activeIdx];
+    const staffBreakdown = distributeWeightedTarget(activeDayObj.targetTeam, activeDayObj.members);
+    const activeDayCompleted = getDayCompletedTotal(activeDayObj);
+
+    const dayTabsHtml = ctnState.days.map(d => {
+        const isActive = d.day === activeDayObj.day;
+        return `
+            <button type="button"
+                onclick="selectCtnDay(${d.day})"
+                style="padding:7px 14px; border-radius:6px; border:1px solid ${isActive ? "#111" : "#ddd"};
+                       background:${isActive ? "#111" : "#f7f7f7"}; color:${isActive ? "#FFD400" : "#222"};
+                       font-weight:${isActive ? "700" : "500"}; cursor:pointer;">
+                Hari ${d.day} (Target: ${d.targetTeam} CTN)
+            </button>
+        `;
+    }).join("");
+
+    const memberRowsHtml = staffBreakdown.map(m => {
+        const doneQty = Math.max(0, Number(m.completed) || 0);
+        const diffQty = m.target - doneQty;
+
+        return `
+            <tr>
+                <td><b>${m.name}</b></td>
+                <td>
+                    <select onchange="updateCtnMemberRole('${m.id}', this.value)"
+                        style="padding:5px 8px; border:1px solid #ccc; border-radius:4px; background:#fff;">
+                        <option value="Staff" ${m.role === "Staff" ? "selected" : ""}>Staff (Bobot 3)</option>
+                        <option value="Assistant Supervisor" ${m.role === "Assistant Supervisor" ? "selected" : ""}>Assistant Supervisor (Bobot 2)</option>
+                        <option value="Supervisor" ${m.role === "Supervisor" ? "selected" : ""}>Supervisor (Bobot 1)</option>
+                    </select>
+                </td>
+                <td style="text-align:center;"><b>${m.target} CTN</b></td>
+                <td style="text-align:center;">
+                    <input type="number" min="0" value="${doneQty}"
+                        onchange="updateCtnMemberCompleted('${m.id}', this.value)"
+                        style="width:85px; padding:5px 8px; border:1px solid #ccc; border-radius:4px; text-align:center;">
+                </td>
+                <td style="text-align:center; color:${diffQty <= 0 ? "#16803c" : "#e65100"}; font-weight:600;">
+                    ${diffQty <= 0 ? "✔ Selesai" : `Sisa ${diffQty} CTN`}
+                </td>
+                <td style="text-align:center;">
+                    <button type="button" onclick="removeCtnMember('${m.id}')"
+                        style="background:#d32f2f; color:#fff; border:none; padding:5px 10px; border-radius:4px; cursor:pointer; font-size:12px;">
+                        Hapus
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join("");
+
+    container.innerHTML = `
+        <div class="summary" style="margin-bottom:18px;">
+            <div class="card total">
+                <h3>${totalCtn}</h3>
+                <p>Total Kedatangan CTN</p>
+            </div>
+            <div class="card tally">
+                <h3>${totalCompleted}</h3>
+                <p>Sudah Terdisplay</p>
+            </div>
+            <div class="card short">
+                <h3>${totalRemaining}</h3>
+                <p>Sisa CTN</p>
+            </div>
+            <div class="card extra">
+                <h3>${progressPct}%</h3>
+                <p>Progress Display</p>
+            </div>
+        </div>
+
+        <div style="background:#fff; border:1px solid #ddd; border-radius:8px; padding:15px; margin-bottom:18px;">
+            <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:end;">
+                <div>
+                    <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Jumlah Kedatangan (CTN)</label>
+                    <input id="ctnArrivalInput" type="number" min="1" value="${totalCtn}"
+                        style="padding:7px 10px; border:1px solid #ccc; border-radius:4px; width:140px;">
+                </div>
+                <div>
+                    <label style="display:block; font-size:12px; font-weight:600; margin-bottom:4px;">Target Hari Habis</label>
+                    <input id="ctnTargetDaysInput" type="number" min="1" max="30" value="${ctnState.targetDays}"
+                        style="padding:7px 10px; border:1px solid #ccc; border-radius:4px; width:120px;">
+                </div>
+                <button type="button" onclick="createCtnPlan()"
+                    style="background:#111; color:#FFD400; border:none; padding:8px 16px; border-radius:4px; font-weight:700; cursor:pointer;">
+                    Buat / Reset Plan
+                </button>
+                <button type="button" onclick="copyCtnReportWA()"
+                    style="background:#16803c; color:#fff; border:none; padding:8px 14px; border-radius:4px; font-weight:600; cursor:pointer; margin-left:auto;">
+                    📋 Copy Report WA
+                </button>
+            </div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:14px;">
+            ${dayTabsHtml}
+        </div>
+
+        <div style="background:#fff; border:1px solid #ddd; border-radius:8px; overflow:hidden;">
+            <div style="background:#FFD400; color:#111; padding:10px 15px; font-weight:700; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+                <span>📦 Hari ke-${activeDayObj.day} — Sisa Awal: ${activeDayObj.remainingAtStart} CTN | Target Tim: ${activeDayObj.targetTeam} CTN</span>
+                <span>In Charge: ${activeDayObj.members.length} Orang | Realisasi Hari Ini: ${activeDayCompleted} CTN</span>
+            </div>
+
+            <div style="padding:12px 15px; background:#fffdf2; border-bottom:1px solid #eee; display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
+                <input id="ctnNewStaffName" type="text" placeholder="Nama orang in charge hari ini..."
+                    style="padding:7px 10px; border:1px solid #ccc; border-radius:4px; min-width:210px;">
+                <select id="ctnNewStaffRole"
+                    style="padding:7px 10px; border:1px solid #ccc; border-radius:4px; background:#fff;">
+                    <option value="Staff">Staff (Bobot 3)</option>
+                    <option value="Assistant Supervisor">Assistant Supervisor (Bobot 2)</option>
+                    <option value="Supervisor">Supervisor (Bobot 1)</option>
+                </select>
+                <button type="button" onclick="addCtnMember()"
+                    style="background:#111; color:#FFD400; border:none; padding:7px 14px; border-radius:4px; font-weight:600; cursor:pointer;">
+                    + Tambah Orang
+                </button>
+            </div>
+
+            <div style="overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse;">
+                    <thead>
+                        <tr>
+                            <th>Nama</th>
+                            <th>Role / Bobot</th>
+                            <th>Target Display Hari Ini</th>
+                            <th>Realisasi Terdisplay</th>
+                            <th>Status / Sisa</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${memberRowsHtml}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
 /* =====================================================
    TRAINING MODULE
 ===================================================== */
