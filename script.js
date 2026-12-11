@@ -786,19 +786,65 @@ function getAllCompletedCtn() {
 function recalculateCtnTargets() {
     const totalCtn = Math.max(0, Number(ctnState.totalCtn) || 0);
     const numDays = ctnState.days.length;
+    if (numDays === 0) return;
 
+    // Hitung total bobot untuk seluruh hari yang tersisa dari awal rencana
+    // Hari 1 mendapat bobot terbesar (numDays), Hari 2 (numDays - 1), dst.
+    const dayWeights = [];
+    for (let i = 0; i < numDays; i++) {
+        dayWeights.push(numDays - i);
+    }
+
+    const totalAllWeights = dayWeights.reduce((sum, w) => sum + w, 0);
+    const plannedTargets = new Array(numDays).fill(0);
+
+    // Alokasi awal berdasarkan bobot hari menurun (Hari 1 paling besar)
+    if (totalAllWeights > 0) {
+        const fractions = dayWeights.map((w, idx) => {
+            const exact = (totalCtn * w) / totalAllWeights;
+            const floored = Math.floor(exact);
+            plannedTargets[idx] = floored;
+            return { idx, w, frac: exact - floored };
+        });
+
+        let remainder = totalCtn - plannedTargets.reduce((a, b) => a + b, 0);
+        fractions
+            .sort((a, b) => (b.w - a.w) || (b.frac - a.frac) || (a.idx - b.idx))
+            .forEach(item => {
+                if (remainder > 0) {
+                    plannedTargets[item.idx] += 1;
+                    remainder -= 1;
+                }
+            });
+    }
+
+    // Sesuaikan secara dinamis berdasarkan realisasi aktual hari-hari sebelumnya
     for (let i = 0; i < numDays; i++) {
         const dayObj = ctnState.days[i];
         const doneBefore = getTotalCompletedUpToDay(i);
         const remainingCtn = Math.max(0, totalCtn - doneBefore);
         const remainingDays = numDays - i;
 
-        const dayTarget = remainingDays === 1
-            ? remainingCtn
-            : Math.ceil(remainingCtn / remainingDays);
+        if (remainingDays === 1) {
+            // Hari terakhir menanggung seluruh sisa CTN
+            dayObj.remainingAtStart = remainingCtn;
+            dayObj.targetTeam = remainingCtn;
+        } else if (i === 0) {
+            dayObj.remainingAtStart = remainingCtn;
+            dayObj.targetTeam = Math.min(remainingCtn, plannedTargets[0]);
+        } else {
+            // Hitung ulang proporsi sisa CTN berdasarkan bobot hari yang tersisa
+            const remWeights = dayWeights.slice(i);
+            const sumRemWeights = remWeights.reduce((a, b) => a + b, 0);
+            const currentWeight = remWeights[0];
 
-        dayObj.remainingAtStart = remainingCtn;
-        dayObj.targetTeam = dayTarget;
+            const adjustedTarget = sumRemWeights > 0
+                ? Math.round((remainingCtn * currentWeight) / sumRemWeights)
+                : Math.ceil(remainingCtn / remainingDays);
+
+            dayObj.remainingAtStart = remainingCtn;
+            dayObj.targetTeam = Math.min(remainingCtn, Math.max(0, adjustedTarget));
+        }
     }
 }
 
