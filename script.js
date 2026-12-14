@@ -615,7 +615,10 @@ function openModule(module){
     if(target){
         target.style.display="block";
     }
-
+if(module === "training"){
+    ensureTrainingExcelUploader();
+    loadTrainingData();
+}
     // Tampilkan hanya jika modul Itemize
     const counter=document.getElementById("itemizeCounter");
     if(counter){
@@ -1305,14 +1308,94 @@ function getMyTrainingStores() {
     return MY_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
 }
 
+// Otomatis pasang UI upload Excel di modul Training
+function ensureTrainingExcelUploader() {
+    if (document.getElementById("importTrainingExcelBox")) return;
+
+    const formBox = document.getElementById("formTambahTrainingBox");
+    const toggleBtn = document.getElementById("btnToggleFormTraining");
+    const anchorEl = formBox || (toggleBtn ? toggleBtn.parentElement : null);
+    const trainingModule = document.getElementById("trainingModule");
+
+    const box = document.createElement("div");
+    box.id = "importTrainingExcelBox";
+    box.style.cssText = [
+        "margin: 12px 0 16px 0",
+        "padding: 12px 14px",
+        "background: #fffdf2",
+        "border: 1px dashed #d4b000",
+        "border-radius: 8px",
+        "display: flex",
+        "flex-wrap: wrap",
+        "align-items: center",
+        "gap: 10px"
+    ].join(";");
+
+    box.innerHTML = `
+        <div style="font-size:13px; font-weight:700; color:#111; width:100%;">
+            📥 Import Jadwal Training dari Excel (Otomatis Filter Toko: ${MY_TRAINING_STORES.join(", ")})
+        </div>
+        <input type="file" id="importTrainingExcelInput" accept=".xlsx,.xls,.csv"
+            style="font-size:12px; padding:4px; background:#fff; border:1px solid #ccc; border-radius:4px;">
+        <button type="button" id="btnImportTrainingExcel" onclick="handleImportTrainingExcelClick()"
+            style="background:#111; color:#FFD400; border:none; padding:7px 14px; border-radius:4px; font-weight:700; cursor:pointer; font-size:12px;">
+            Upload & Import Excel
+        </button>
+        <span id="importTrainingExcelInfo" style="font-size:12px; color:#555;"></span>
+    `;
+
+    if (anchorEl && anchorEl.parentNode) {
+        anchorEl.parentNode.insertBefore(box, anchorEl.nextSibling);
+    } else if (trainingModule) {
+        trainingModule.prepend(box);
+    }
+}
+
+function handleImportTrainingExcelClick() {
+    const input = document.getElementById("importTrainingExcelInput");
+    const file = input && input.files ? input.files[0] : null;
+    importTrainingFromExcel(file);
+}
+
+// Konversi tanggal Excel (termasuk nomor serial Excel) menjadi dd/MM/yyyy
+function formatImportedTrainingDate(rawDate) {
+    if (rawDate === null || rawDate === undefined || rawDate === "") return "";
+
+    if (typeof rawDate === "number") {
+        // Serial date Excel (basis 1899-12-30)
+        const utcDays = Math.floor(rawDate - 25569);
+        const dt = new Date(utcDays * 86400 * 1000);
+        if (!Number.isNaN(dt.getTime())) {
+            const dd = String(dt.getUTCDate()).padStart(2, "0");
+            const mm = String(dt.getUTCMonth() + 1).padStart(2, "0");
+            const yyyy = dt.getUTCFullYear();
+            return `${dd}/${mm}/${yyyy}`;
+        }
+    }
+
+    if (Object.prototype.toString.call(rawDate) === "[object Date]" && !Number.isNaN(rawDate.getTime())) {
+        const dd = String(rawDate.getDate()).padStart(2, "0");
+        const mm = String(rawDate.getMonth() + 1).padStart(2, "0");
+        const yyyy = rawDate.getFullYear();
+        return `${dd}/${mm}/${yyyy}`;
+    }
+
+    return String(rawDate).trim();
+}
+
 function importTrainingFromExcel(file) {
     if (!file) {
-        showPopup("Pilih file Excel terlebih dahulu", "⚠");
+        showPopup("Pilih file Excel (.xlsx/.xls/.csv) terlebih dahulu", "⚠");
+        return;
+    }
+
+    if (typeof XLSX === "undefined") {
+        showPopup("Library XLSX belum termuat di halaman", "❌");
         return;
     }
 
     const allowedStores = getMyTrainingStores();
-    showLoading("Membaca & memfilter toko Anda...");
+    showLoading("Membaca & memfilter data Excel...");
 
     const reader = new FileReader();
     reader.onload = function (e) {
@@ -1324,15 +1407,15 @@ function importTrainingFromExcel(file) {
 
             const filteredRows = rows
                 .map((r, idx) => ({
-                    id: r.id || `TR-${Date.now()}-${idx}`,
-                    superior: String(r.superior || r.atasan || r.Superior || "").trim(),
-                    nama: String(r.nama || r.Nama || r.peserta || "").trim(),
-                    store: String(r.store || r.Store || r.storeCode || "").trim().toUpperCase(),
-                    judul: String(r.judul || r.Judul || r.training || "").trim(),
-                    tanggal: String(r.tanggal || r.Tanggal || "").trim(),
-                    pukul: String(r.pukul || r.Pukul || r.jam || "").trim(),
-                    linkTraining: String(r.linkTraining || r.link || r.Link || "").trim(),
-                    status: String(r.status || "Belum Hadir").trim()
+                    id: r.id || r.ID || `TR-${Date.now()}-${idx}`,
+                    superior: String(r.superior || r.atasan || r.Superior || r["Nama Superior"] || "").trim(),
+                    nama: String(r.nama || r.Nama || r.peserta || r["Nama Peserta"] || "").trim(),
+                    store: String(r.store || r.Store || r.storeCode || r.Kode_Store || "").trim().toUpperCase(),
+                    judul: String(r.judul || r.Judul || r.training || r["Judul Training"] || "").trim(),
+                    tanggal: formatImportedTrainingDate(r.tanggal || r.Tanggal || ""),
+                    pukul: String(r.pukul || r.Pukul || r.jam || r.Jam || "").trim(),
+                    linkTraining: String(r.linkTraining || r.link || r.Link || r["Link Training"] || "").trim(),
+                    status: String(r.status || r.Status || "Belum Hadir").trim() || "Belum Hadir"
                 }))
                 .filter(item =>
                     allowedStores.includes(item.store) &&
@@ -1340,10 +1423,15 @@ function importTrainingFromExcel(file) {
                     item.judul
                 );
 
+            const infoEl = document.getElementById("importTrainingExcelInfo");
+            if (infoEl) {
+                infoEl.textContent = `Ditemukan ${filteredRows.length} baris untuk toko Anda dari ${rows.length} baris Excel.`;
+            }
+
             if (filteredRows.length === 0) {
                 hideLoading();
                 showPopup(
-                    `Tidak ada data untuk toko: ${allowedStores.join(", ")}`,
+                    `Tidak ada data cocok untuk toko: ${allowedStores.join(", ")}`,
                     "⚠"
                 );
                 return;
@@ -1363,7 +1451,9 @@ function importTrainingFromExcel(file) {
             .then(result => {
                 hideLoading();
                 if (result.success || result.status === "success") {
-                    showPopup(`${filteredRows.length} jadwal toko Anda berhasil diimport`, "✔");
+                    const inputEl = document.getElementById("importTrainingExcelInput");
+                    if (inputEl) inputEl.value = "";
+                    showPopup(result.message || `${filteredRows.length} jadwal berhasil diimport`, "✔");
                     loadTrainingData();
                 } else {
                     showPopup(result.message || "Gagal import ke server", "❌");
