@@ -1217,7 +1217,7 @@ function getUserStoreList() {
     const activeStore = localStorage.getItem("storeCode");
     return activeStore ? [String(activeStore).trim().toUpperCase()] : [];
 }
-// Toko untuk filter tampilan & history (mencakup toko lama di sheet + toko baru Anda)
+// Toko untuk filter tampilan & history (mencakup toko lama + toko baru Anda)
 const MY_VISIBLE_TRAINING_STORES = [
     "BDIP",
     "KINN",
@@ -1240,6 +1240,20 @@ const MY_IMPORT_TRAINING_STORES = [
     "XRUY"
 ];
 
+// Alias/nama lokasi -> kode toko standar (bisa ditambah sesuai kebutuhan)
+const STORE_ALIAS_MAP = {
+    "DBOT": "DBOT",
+    "D'BOTANICA": "DBOT",
+    "D'BOTANICA BANDUNG MALL": "DBOT",
+    "ISTN": "ISTN",
+    "XMGY": "XMGY",
+    "CIMA": "CIMA",
+    "CIMAHI": "CIMA",
+    "CIMAHI MALL": "CIMA",
+    "XEUM": "XEUM",
+    "XRUY": "XRUY"
+};
+
 function getMyTrainingStores() {
     return MY_VISIBLE_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
 }
@@ -1248,10 +1262,87 @@ function getMyImportTrainingStores() {
     return MY_IMPORT_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
 }
 
-function handleImportTrainingExcelClick() {
-    const input = document.getElementById("importTrainingExcelInput");
-    const file = input && input.files ? input.files[0] : null;
-    importTrainingFromExcel(file);
+function normalizeHeaderKey(key) {
+    return String(key || "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, " ")
+        .trim();
+}
+
+function resolveMatchedStore(rawValue, allowedStores) {
+    const clean = String(rawValue || "").trim().toUpperCase();
+    if (!clean) return "";
+
+    if (STORE_ALIAS_MAP[clean] && allowedStores.includes(STORE_ALIAS_MAP[clean])) {
+        return STORE_ALIAS_MAP[clean];
+    }
+    if (allowedStores.includes(clean)) {
+        return clean;
+    }
+
+    for (const [alias, code] of Object.entries(STORE_ALIAS_MAP)) {
+        if (!allowedStores.includes(code)) continue;
+        const escaped = alias.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        const regex = new RegExp(`(^|[^A-Z0-9])${escaped}([^A-Z0-9]|$)`, "i");
+        if (regex.test(clean)) {
+            return code;
+        }
+    }
+
+    return "";
+}
+
+function extractStoreFromRow(row, allowedStores) {
+    const entries = Object.entries(row || {});
+    const exactPriority = [
+        "location id", "store", "store code", "kode store",
+        "work location", "homebase", "outlet", "branch", "cabang", "site"
+    ];
+
+    for (const targetKey of exactPriority) {
+        for (const [colName, val] of entries) {
+            if (normalizeHeaderKey(colName) === targetKey) {
+                const matched = resolveMatchedStore(val, allowedStores);
+                if (matched) return matched;
+            }
+        }
+    }
+
+    for (const [colName, val] of entries) {
+        const normCol = normalizeHeaderKey(colName);
+        if (
+            normCol.includes("store") ||
+            normCol.includes("loc") ||
+            normCol.includes("homebase") ||
+            normCol.includes("outlet") ||
+            normCol.includes("branch") ||
+            normCol.includes("cabang")
+        ) {
+            const matched = resolveMatchedStore(val, allowedStores);
+            if (matched) return matched;
+        }
+    }
+
+    for (const [, val] of entries) {
+        const matched = resolveMatchedStore(val, allowedStores);
+        if (matched) return matched;
+    }
+
+    return "";
+}
+
+function findFlexibleField(row, candidates, fallback = "") {
+    const entries = Object.entries(row || {});
+    for (const cand of candidates) {
+        const normCand = normalizeHeaderKey(cand);
+        for (const [colName, val] of entries) {
+            if (normalizeHeaderKey(colName) === normCand) {
+                const str = String(val ?? "").trim();
+                if (str) return str;
+            }
+        }
+    }
+    return fallback;
 }
 
 function formatImportedTrainingDate(rawDate) {
@@ -1275,7 +1366,40 @@ function formatImportedTrainingDate(rawDate) {
         return `${dd}/${mm}/${yyyy}`;
     }
 
-    return String(rawDate).trim();
+    return String(rawDate)
+        .replace(/^(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\s*,\s*/i, "")
+        .trim();
+}
+
+function extractMeetOrLinkFromRow(row) {
+    const directLink = findFlexibleField(
+        row,
+        [
+            "Link Training", "Link Google Meet", "Google Meet", "GMeet",
+            "Link GMeet", "Meet", "Link Meet", "Link Zoom", "Zoom",
+            "Link Meeting", "Meeting Link", "Meeting URL", "Link", "URL", "Tautan"
+        ],
+        ""
+    );
+    if (directLink) return directLink.trim();
+
+    const combinedText = Object.values(row || {})
+        .map(v => String(v ?? "").trim())
+        .join(" ");
+
+    const gmeetMatch = combinedText.match(/(?:https?:\/\/)?meet\.google\.com\/[a-z0-9\-]+(?:\?[^\s,;"<>]*)?/i);
+    if (gmeetMatch && gmeetMatch[0]) return gmeetMatch[0].trim();
+
+    const anyUrlMatch = combinedText.match(/https?:\/\/[^\s,;"<>]+/i);
+    if (anyUrlMatch && anyUrlMatch[0]) return anyUrlMatch[0].trim();
+
+    return "";
+}
+
+function handleImportTrainingExcelClick() {
+    const input = document.getElementById("importTrainingExcelInput");
+    const file = input && input.files ? input.files[0] : null;
+    importTrainingFromExcel(file);
 }
 
 function importTrainingFromExcel(file) {
@@ -1289,7 +1413,7 @@ function importTrainingFromExcel(file) {
         return;
     }
 
-    const allowedStores = getMyTrainingStores();
+    const allowedStores = getMyImportTrainingStores();
     showLoading("Membaca & memfilter data Excel...");
 
     const reader = new FileReader();
@@ -1301,26 +1425,67 @@ function importTrainingFromExcel(file) {
             const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
 
             const filteredRows = rows
-                .map((r, idx) => ({
-                    id: r.id || r.ID || `TR-${Date.now()}-${idx}`,
-                    superior: String(r.superior || r.atasan || r.Superior || r["Nama Superior"] || "").trim(),
-                    nama: String(r.nama || r.Nama || r.peserta || r["Nama Peserta"] || "").trim(),
-                    store: String(r.store || r.Store || r.storeCode || r.Kode_Store || "").trim().toUpperCase(),
-                    judul: String(r.judul || r.Judul || r.training || r["Judul Training"] || "").trim(),
-                    tanggal: formatImportedTrainingDate(r.tanggal || r.Tanggal || ""),
-                    pukul: String(r.pukul || r.Pukul || r.jam || r.Jam || "").trim(),
-                    linkTraining: String(r.linkTraining || r.link || r.Link || r["Link Training"] || "").trim(),
-                    status: String(r.status || r.Status || "Belum Hadir").trim() || "Belum Hadir"
-                }))
-                .filter(item =>
-                    allowedStores.includes(item.store) &&
-                    item.nama &&
-                    item.judul
-                );
+                .map((r, idx) => {
+                    const matchedStore = extractStoreFromRow(r, allowedStores);
+                    if (!matchedStore) return null;
+
+                    const nama = findFlexibleField(
+                        r,
+                        ["Employee Name", "Nama", "Nama Peserta", "Peserta", "Staff Name", "Full Name"],
+                        `Peserta (${matchedStore})`
+                    );
+
+                    const superior = findFlexibleField(
+                        r,
+                        ["Superior 1 Name", "Superior Name", "Superior", "Atasan", "Nama Superior", "Manager", "BM"],
+                        "-"
+                    );
+
+                    const batch = findFlexibleField(r, ["Batch"]);
+                    const position = findFlexibleField(r, ["Position", "Jabatan", "Role"]);
+                    const judulDefault = [batch ? `Batch ${batch}` : "", position].filter(Boolean).join(" - ") || "Training";
+                    const judul = findFlexibleField(
+                        r,
+                        ["Judul Training", "Judul", "Training", "Topic", "Materi", "Program"],
+                        judulDefault
+                    );
+
+                    const rawTanggal = findFlexibleField(
+                        r,
+                        ["Hari & Tanggal Pelaksanaan", "Tanggal Pelaksanaan", "Tanggal", "Date", "Schedule Date"],
+                        ""
+                    );
+
+                    const pukul = findFlexibleField(
+                        r,
+                        ["Waktu Pelaksanaan", "Waktu", "Pukul", "Jam", "Time"],
+                        "-"
+                    );
+
+                    const linkTraining = extractMeetOrLinkFromRow(r);
+                    const id = findFlexibleField(
+                        r,
+                        ["Employee ID", "NIK", "ID", "No"],
+                        `TR-${Date.now()}-${idx}`
+                    );
+
+                    return {
+                        id,
+                        superior,
+                        nama,
+                        store: matchedStore,
+                        judul,
+                        tanggal: formatImportedTrainingDate(rawTanggal),
+                        pukul,
+                        linkTraining,
+                        status: "Belum Hadir"
+                    };
+                })
+                .filter(Boolean);
 
             const infoEl = document.getElementById("importTrainingExcelInfo");
             if (infoEl) {
-                infoEl.textContent = `Ditemukan ${filteredRows.length} baris untuk toko Anda dari ${rows.length} baris Excel.`;
+                infoEl.textContent = `Ditemukan ${filteredRows.length} baris untuk toko Anda (${allowedStores.join(", ")}) dari ${rows.length} baris Excel.`;
             }
 
             if (filteredRows.length === 0) {
