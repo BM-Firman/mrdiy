@@ -1217,84 +1217,6 @@ function getUserStoreList() {
     const activeStore = localStorage.getItem("storeCode");
     return activeStore ? [String(activeStore).trim().toUpperCase()] : [];
 }
-
-function importTrainingFromExcel(file) {
-    if (!file) {
-        showPopup("Pilih file Excel terlebih dahulu", "⚠");
-        return;
-    }
-
-    const allowedStores = getUserStoreList();
-    if (allowedStores.length === 0) {
-        showPopup("Daftar toko user tidak ditemukan", "❌");
-        return;
-    }
-
-    showLoading("Membaca & memfilter data Excel...");
-
-    const reader = new FileReader();
-    reader.onload = function (e) {
-        try {
-            const data = new Uint8Array(e.target.result);
-            const workbook = XLSX.read(data, { type: "array" });
-            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
-            const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
-
-            // Filter otomatis hanya untuk toko-toko milik user
-            const filteredRows = rows
-                .map((r, idx) => ({
-                    id: r.id || `TR-${Date.now()}-${idx}`,
-                    superior: String(r.superior || r.atasan || r.Superior || "").trim(),
-                    nama: String(r.nama || r.Nama || r.peserta || "").trim(),
-                    store: String(r.store || r.Store || r.storeCode || "").trim().toUpperCase(),
-                    judul: String(r.judul || r.Judul || r.training || "").trim(),
-                    tanggal: String(r.tanggal || r.Tanggal || "").trim(),
-                    pukul: String(r.pukul || r.Pukul || r.jam || "").trim(),
-                    linkTraining: String(r.linkTraining || r.link || r.Link || "").trim(),
-                    status: String(r.status || "Belum Hadir").trim()
-                }))
-                .filter(item => item.store && allowedStores.includes(item.store) && item.nama && item.judul);
-
-            if (filteredRows.length === 0) {
-                hideLoading();
-                showPopup("Tidak ada data yang cocok dengan toko Anda", "⚠");
-                return;
-            }
-
-            fetch(GAS_URL, {
-                method: "POST",
-                headers: { "Content-Type": "text/plain;charset=utf-8" },
-                body: JSON.stringify({
-                    action: "importTrainingBatch",
-                    storeCode: localStorage.getItem("storeCode"),
-                    allowedStores,
-                    data: filteredRows
-                })
-            })
-            .then(res => res.json())
-            .then(result => {
-                hideLoading();
-                if (result.success || result.status === "success") {
-                    showPopup(`${filteredRows.length} jadwal toko Anda berhasil diimport`, "✔");
-                    loadTrainingData();
-                } else {
-                    showPopup(result.message || "Gagal import ke server", "❌");
-                }
-            })
-            .catch(err => {
-                hideLoading();
-                console.error("IMPORT TRAINING ERROR:", err);
-                showPopup("Gagal koneksi ke server saat import", "❌");
-            });
-        } catch (err) {
-            hideLoading();
-            console.error("EXCEL PARSE ERROR:", err);
-            showPopup("Format file Excel tidak dapat dibaca", "❌");
-        }
-    };
-
-    reader.readAsArrayBuffer(file);
-}
 const MY_TRAINING_STORES = [
     "DBOT",
     "ISTN",
@@ -1308,61 +1230,16 @@ function getMyTrainingStores() {
     return MY_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
 }
 
-// Otomatis pasang UI upload Excel di modul Training
-function ensureTrainingExcelUploader() {
-    if (document.getElementById("importTrainingExcelBox")) return;
-
-    const formBox = document.getElementById("formTambahTrainingBox");
-    const toggleBtn = document.getElementById("btnToggleFormTraining");
-    const anchorEl = formBox || (toggleBtn ? toggleBtn.parentElement : null);
-    const trainingModule = document.getElementById("trainingModule");
-
-    const box = document.createElement("div");
-    box.id = "importTrainingExcelBox";
-    box.style.cssText = [
-        "margin: 12px 0 16px 0",
-        "padding: 12px 14px",
-        "background: #fffdf2",
-        "border: 1px dashed #d4b000",
-        "border-radius: 8px",
-        "display: flex",
-        "flex-wrap: wrap",
-        "align-items: center",
-        "gap: 10px"
-    ].join(";");
-
-    box.innerHTML = `
-        <div style="font-size:13px; font-weight:700; color:#111; width:100%;">
-            📥 Import Jadwal Training dari Excel (Otomatis Filter Toko: ${MY_TRAINING_STORES.join(", ")})
-        </div>
-        <input type="file" id="importTrainingExcelInput" accept=".xlsx,.xls,.csv"
-            style="font-size:12px; padding:4px; background:#fff; border:1px solid #ccc; border-radius:4px;">
-        <button type="button" id="btnImportTrainingExcel" onclick="handleImportTrainingExcelClick()"
-            style="background:#111; color:#FFD400; border:none; padding:7px 14px; border-radius:4px; font-weight:700; cursor:pointer; font-size:12px;">
-            Upload & Import Excel
-        </button>
-        <span id="importTrainingExcelInfo" style="font-size:12px; color:#555;"></span>
-    `;
-
-    if (anchorEl && anchorEl.parentNode) {
-        anchorEl.parentNode.insertBefore(box, anchorEl.nextSibling);
-    } else if (trainingModule) {
-        trainingModule.prepend(box);
-    }
-}
-
 function handleImportTrainingExcelClick() {
     const input = document.getElementById("importTrainingExcelInput");
     const file = input && input.files ? input.files[0] : null;
     importTrainingFromExcel(file);
 }
 
-// Konversi tanggal Excel (termasuk nomor serial Excel) menjadi dd/MM/yyyy
 function formatImportedTrainingDate(rawDate) {
     if (rawDate === null || rawDate === undefined || rawDate === "") return "";
 
     if (typeof rawDate === "number") {
-        // Serial date Excel (basis 1899-12-30)
         const utcDays = Math.floor(rawDate - 25569);
         const dt = new Date(utcDays * 86400 * 1000);
         if (!Number.isNaN(dt.getTime())) {
