@@ -1226,6 +1226,20 @@ const MY_TRAINING_STORES = [
     "XRUY"
 ];
 
+// Opsional: petakan variasi teks/nama lokasi ke kode toko standar
+const STORE_ALIAS_MAP = {
+    "DBOT": "DBOT",
+    "D'BOTANICA": "DBOT",
+    "D'BOTANICA BANDUNG MALL": "DBOT",
+    "ISTN": "ISTN",
+    "XMGY": "XMGY",
+    "CIMA": "CIMA",
+    "CIMAHI": "CIMA",
+    "CIMAHI MALL": "CIMA",
+    "XEUM": "XEUM",
+    "XRUY": "XRUY"
+};
+
 function getMyTrainingStores() {
     return MY_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
 }
