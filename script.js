@@ -1563,6 +1563,7 @@ function closeFormTraining() {
     }
 }
 // 1. Load Data Training dari Google Sheet
+// 1. Load Data Training dari Google Sheet
 function loadTrainingData() {
     const storeCode = localStorage.getItem("storeCode");
     if (!storeCode) return;
@@ -1582,7 +1583,7 @@ function loadTrainingData() {
 
             trainingGlobal = result.data || [];
             populateSuperiorDropdown(trainingGlobal);
-            tampilkanTrainingResult(trainingGlobal);
+            filterTraining();
         })
         .catch(err => {
             hideLoading();
@@ -1590,7 +1591,6 @@ function loadTrainingData() {
             showPopup("Gagal koneksi ke server", "❌");
         });
 }
-
 // 1. Isi Dropdown Filter Superior
 function populateSuperiorDropdown(data) {
     const select = document.getElementById("filterSuperiorTraining");
