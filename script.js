@@ -1197,6 +1197,193 @@ function renderCtnModule() {
 /* =====================================================
    TRAINING MODULE
 ===================================================== */
+// Ambil daftar toko user (bisa diisi saat login atau fallback ke storeCode aktif)
+function getUserStoreList() {
+    try {
+        const rawList = localStorage.getItem("userStores");
+        if (rawList) {
+            const parsed = JSON.parse(rawList);
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                return parsed.map(s => String(s).trim().toUpperCase());
+            }
+        }
+    } catch (e) {
+        console.error("Gagal parse userStores:", e);
+    }
+
+    const activeStore = localStorage.getItem("storeCode");
+    return activeStore ? [String(activeStore).trim().toUpperCase()] : [];
+}
+
+function importTrainingFromExcel(file) {
+    if (!file) {
+        showPopup("Pilih file Excel terlebih dahulu", "⚠");
+        return;
+    }
+
+    const allowedStores = getUserStoreList();
+    if (allowedStores.length === 0) {
+        showPopup("Daftar toko user tidak ditemukan", "❌");
+        return;
+    }
+
+    showLoading("Membaca & memfilter data Excel...");
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: "array" });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+
+            // Filter otomatis hanya untuk toko-toko milik user
+            const filteredRows = rows
+                .map((r, idx) => ({
+                    id: r.id || `TR-${Date.now()}-${idx}`,
+                    superior: String(r.superior || r.atasan || r.Superior || "").trim(),
+                    nama: String(r.nama || r.Nama || r.peserta || "").trim(),
+                    store: String(r.store || r.Store || r.storeCode || "").trim().toUpperCase(),
+                    judul: String(r.judul || r.Judul || r.training || "").trim(),
+                    tanggal: String(r.tanggal || r.Tanggal || "").trim(),
+                    pukul: String(r.pukul || r.Pukul || r.jam || "").trim(),
+                    linkTraining: String(r.linkTraining || r.link || r.Link || "").trim(),
+                    status: String(r.status || "Belum Hadir").trim()
+                }))
+                .filter(item => item.store && allowedStores.includes(item.store) && item.nama && item.judul);
+
+            if (filteredRows.length === 0) {
+                hideLoading();
+                showPopup("Tidak ada data yang cocok dengan toko Anda", "⚠");
+                return;
+            }
+
+            fetch(GAS_URL, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                    action: "importTrainingBatch",
+                    storeCode: localStorage.getItem("storeCode"),
+                    allowedStores,
+                    data: filteredRows
+                })
+            })
+            .then(res => res.json())
+            .then(result => {
+                hideLoading();
+                if (result.success || result.status === "success") {
+                    showPopup(`${filteredRows.length} jadwal toko Anda berhasil diimport`, "✔");
+                    loadTrainingData();
+                } else {
+                    showPopup(result.message || "Gagal import ke server", "❌");
+                }
+            })
+            .catch(err => {
+                hideLoading();
+                console.error("IMPORT TRAINING ERROR:", err);
+                showPopup("Gagal koneksi ke server saat import", "❌");
+            });
+        } catch (err) {
+            hideLoading();
+            console.error("EXCEL PARSE ERROR:", err);
+            showPopup("Format file Excel tidak dapat dibaca", "❌");
+        }
+    };
+
+    reader.readAsArrayBuffer(file);
+}
+const MY_TRAINING_STORES = [
+    "DBOT",
+    "ISTN",
+    "XMGY",
+    "CIMA",
+    "XEUM",
+    "XRUY"
+];
+
+function getMyTrainingStores() {
+    return MY_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
+}
+
+function importTrainingFromExcel(file) {
+    if (!file) {
+        showPopup("Pilih file Excel terlebih dahulu", "⚠");
+        return;
+    }
+
+    const allowedStores = getMyTrainingStores();
+    showLoading("Membaca & memfilter toko Anda...");
+
+    const reader = new FileReader();
+    reader.onload = function (e) {
+        try {
+            const data = new Uint8Array(e.target.result);
+            const workbook = XLSX.read(data, { type: "array" });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+
+            const filteredRows = rows
+                .map((r, idx) => ({
+                    id: r.id || `TR-${Date.now()}-${idx}`,
+                    superior: String(r.superior || r.atasan || r.Superior || "").trim(),
+                    nama: String(r.nama || r.Nama || r.peserta || "").trim(),
+                    store: String(r.store || r.Store || r.storeCode || "").trim().toUpperCase(),
+                    judul: String(r.judul || r.Judul || r.training || "").trim(),
+                    tanggal: String(r.tanggal || r.Tanggal || "").trim(),
+                    pukul: String(r.pukul || r.Pukul || r.jam || "").trim(),
+                    linkTraining: String(r.linkTraining || r.link || r.Link || "").trim(),
+                    status: String(r.status || "Belum Hadir").trim()
+                }))
+                .filter(item =>
+                    allowedStores.includes(item.store) &&
+                    item.nama &&
+                    item.judul
+                );
+
+            if (filteredRows.length === 0) {
+                hideLoading();
+                showPopup(
+                    `Tidak ada data untuk toko: ${allowedStores.join(", ")}`,
+                    "⚠"
+                );
+                return;
+            }
+
+            fetch(GAS_URL, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                    action: "importTrainingBatch",
+                    storeCode: localStorage.getItem("storeCode"),
+                    allowedStores,
+                    data: filteredRows
+                })
+            })
+            .then(res => res.json())
+            .then(result => {
+                hideLoading();
+                if (result.success || result.status === "success") {
+                    showPopup(`${filteredRows.length} jadwal toko Anda berhasil diimport`, "✔");
+                    loadTrainingData();
+                } else {
+                    showPopup(result.message || "Gagal import ke server", "❌");
+                }
+            })
+            .catch(err => {
+                hideLoading();
+                console.error("IMPORT TRAINING ERROR:", err);
+                showPopup("Gagal koneksi ke server saat import", "❌");
+            });
+        } catch (err) {
+            hideLoading();
+            console.error("EXCEL PARSE ERROR:", err);
+            showPopup("Format file Excel tidak dapat dibaca", "❌");
+        }
+    };
+
+    reader.readAsArrayBuffer(file);
+}
+
 
 let trainingGlobal = [];
 
@@ -1274,8 +1461,11 @@ function getFilteredTrainingData() {
 
     const superiorFilter = superiorEl ? superiorEl.value : "all";
     const keyword = searchEl ? searchEl.value.toLowerCase().trim() : "";
+    const allowedStores = getMyTrainingStores();
 
-    let filtered = [...(trainingGlobal || [])];
+    let filtered = [...(trainingGlobal || [])].filter(row =>
+        allowedStores.includes(String(row.store || "").trim().toUpperCase())
+    );
 
     if (superiorFilter && superiorFilter !== "all") {
         filtered = filtered.filter(
@@ -1295,7 +1485,6 @@ function getFilteredTrainingData() {
 
     return filtered;
 }
-
 function filterTraining() {
     const filtered = getFilteredTrainingData();
     tampilkanTrainingResult(filtered);
