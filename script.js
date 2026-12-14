@@ -1217,7 +1217,11 @@ function getUserStoreList() {
     const activeStore = localStorage.getItem("storeCode");
     return activeStore ? [String(activeStore).trim().toUpperCase()] : [];
 }
-const MY_TRAINING_STORES = [
+// Toko untuk filter tampilan & history (mencakup toko lama di sheet + toko baru Anda)
+const MY_VISIBLE_TRAINING_STORES = [
+    "BDIP",
+    "KINN",
+    "MIKO",
     "DBOT",
     "ISTN",
     "XMGY",
@@ -1226,22 +1230,22 @@ const MY_TRAINING_STORES = [
     "XRUY"
 ];
 
-// Opsional: petakan variasi teks/nama lokasi ke kode toko standar
-const STORE_ALIAS_MAP = {
-    "DBOT": "DBOT",
-    "D'BOTANICA": "DBOT",
-    "D'BOTANICA BANDUNG MALL": "DBOT",
-    "ISTN": "ISTN",
-    "XMGY": "XMGY",
-    "CIMA": "CIMA",
-    "CIMAHI": "CIMA",
-    "CIMAHI MALL": "CIMA",
-    "XEUM": "XEUM",
-    "XRUY": "XRUY"
-};
+// Toko target saat import Excel baru
+const MY_IMPORT_TRAINING_STORES = [
+    "DBOT",
+    "ISTN",
+    "XMGY",
+    "CIMA",
+    "XEUM",
+    "XRUY"
+];
 
 function getMyTrainingStores() {
-    return MY_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
+    return MY_VISIBLE_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
+}
+
+function getMyImportTrainingStores() {
+    return MY_IMPORT_TRAINING_STORES.map(code => String(code).trim().toUpperCase());
 }
 
 function handleImportTrainingExcelClick() {
