@@ -615,10 +615,7 @@ function openModule(module){
     if(target){
         target.style.display="block";
     }
-if(module === "training"){
-    ensureTrainingExcelUploader();
-    loadTrainingData();
-}
+
     // Tampilkan hanya jika modul Itemize
     const counter=document.getElementById("itemizeCounter");
     if(counter){
